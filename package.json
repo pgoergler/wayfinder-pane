@@ -1,0 +1,15 @@
+{
+  "name": "wayfinder-pane",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A Claude Code mod: a pane that follows the wayfinder maps of the current repository",
+  "scripts": {
+    "validate": "claude plugin validate .",
+    "typecheck": "tsc -p .",
+    "test": "claude plugin test .",
+    "check": "npm run validate && npm run typecheck && npm test"
+  },
+  "devDependencies": {
+    "typescript": "^5.4.0"
+  }
+}

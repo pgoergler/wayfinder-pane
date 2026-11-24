@@ -1,0 +1,7 @@
+{
+  "name": "wayfinder-pane",
+  "version": "0.1.0",
+  "description": "A pane that follows the wayfinder maps of the current repository",
+  "author": { "name": "Paul GOERGLER" },
+  "types": "./types/index.d.ts"
+}
