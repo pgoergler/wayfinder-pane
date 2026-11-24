@@ -37,9 +37,9 @@ test('/wayfinder-pane opens the Wayfinder pane', async ($, on) => {
   expect(opened).toEqual([{ id: 'maps', title: 'Wayfinder' }])
 })
 
-test('the pane draws empty', async $ => {
+test('the pane says there is no map', async $ => {
   const ui = await $.ui.mount(PANE)
 
-  expect(await ui.find({ type: 'Text' })).toBe(undefined)
+  expect((await ui.find({ type: 'Text' }))?.text).toBe('No map')
   await ui.unmount()
 })

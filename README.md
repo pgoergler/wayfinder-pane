@@ -5,7 +5,7 @@ current repository (frontier, blocked tickets, decisions) and launches a ticket 
 frontier. It reads maps through a tracker port with two adapters: local markdown and
 GitHub Issues. It never writes to the tracker.
 
-Status: bootstrap. `/wayfinder-pane` opens an empty pane titled `Wayfinder`.
+Status: bootstrap. `/wayfinder-pane` opens a pane titled `Wayfinder` that reads `No map`.
 
 ## Layout
 

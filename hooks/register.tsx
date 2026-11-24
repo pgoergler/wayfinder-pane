@@ -21,8 +21,12 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box } = $.ui.resolve(e)
+    const { Box, Text } = $.ui.resolve(e)
 
-    return <Box flexDirection="column" />
+    return (
+      <Box flexDirection="column">
+        <Text dimColor>No map</Text>
+      </Box>
+    )
   })
 }
