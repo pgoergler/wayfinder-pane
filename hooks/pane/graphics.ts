@@ -104,3 +104,19 @@ export const tint = (hex: string, alpha: number): string => {
 
   return `rgba(${value >> 16}, ${(value >> 8) & 255}, ${value & 255}, ${alpha})`
 }
+
+export const RING_SIZE = 14
+const RING_LENGTH = (2 * Math.PI * 5).toFixed(2)
+
+/**
+ * The loader: a ring that fills over the period of the timer. `since` names
+ * the read it counts from, so a new read draws a new ring, which starts empty.
+ */
+export const ring = (periodMs: number, since: number): string =>
+  svg(
+    RING_SIZE,
+    RING_SIZE,
+    `<g id="read-${since}"><circle cx="7" cy="7" r="5" fill="none" stroke="${VIOLET}" stroke-opacity="0.22" stroke-width="2"/>` +
+      `<circle cx="7" cy="7" r="5" fill="none" stroke="${VIOLET}" stroke-width="2" stroke-linecap="round" transform="rotate(-90 7 7)" stroke-dasharray="${RING_LENGTH}" stroke-dashoffset="${RING_LENGTH}">` +
+      `<animate attributeName="stroke-dashoffset" from="${RING_LENGTH}" to="0" dur="${periodMs / 1000}s" repeatCount="indefinite"/></circle></g>`,
+  )

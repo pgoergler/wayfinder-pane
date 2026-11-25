@@ -37,6 +37,27 @@ On each map of a repository that has several:
 - [ ] A click on a document opens it; a folder and a missing document are plain text.
 - [ ] "Refresh" shows a change made on disk (close a ticket by hand, then put it back).
 
+## Refreshing
+
+Automated tests move a simulated clock; the app's own timer and its events are checked here.
+
+- [ ] With the pane open on a local map, a ticket closed by hand in an editor shows within
+      5 s, nothing pressed; a map created in another folder joins the selector within 60 s.
+- [ ] In a repository without a map, charting one (`/wayfinder <idea>`) makes the pane
+      appear by itself, at the end of the turn or within 60 s.
+- [ ] The ring at the right of "Refresh" fills over 5 s on a local map and starts again
+      empty at each read; the caption reads `live`.
+- [ ] The pane does not flicker or lose its scroll position when the timer redraws it.
+- [ ] Leaving the session for another and coming back: the map is current at once
+      (`session.attach`). Whether the app reports the pane as not placed meanwhile
+      (`$.ui.panes()`, which suspends the timer) is not known: note what the debug log shows.
+- [ ] The pane closed by its close mark: nothing is read any more (no `git ls-files` in the
+      debug log) until `/wayfinder-pane`.
+- [ ] A stale map: rename `.git` away while the pane is open, press "Refresh". A red-bordered
+      banner reads `Tracker unreachable`, the message of git and the time of the last read;
+      "Next" is a dimmed frame, no "Start" on hover, the caption reads `retrying`. Put `.git`
+      back: the banner goes within 5 s.
+
 ## GitHub
 
 The adapter is tested on recorded answers only. On a repository whose
@@ -46,5 +67,14 @@ The adapter is tested on recorded answers only. On a repository whose
 - [ ] The light query "every map" answers `assignees { totalCount }` and
       `issueDependenciesSummary { blockedBy }` on real tickets (its cost, 1 point, and its
       validity were measured on a repository without a map).
+- [ ] **Not verified — does the `ETag` move when a ticket is claimed?** Assign a ticket of
+      the map on GitHub (nothing else changed) and watch the pane: the row must turn
+      `in progress` within 30 s. Or by hand: `gh api -i 'repos/{owner}/{repo}/issues/<map>/sub_issues?per_page=100'`
+      before and after the assignment, and compare the `Etag` headers. If it does not move,
+      the planned fallback is a full read at each poll: in `hooks/pane/loading.ts`, a poll
+      of the GitHub tracker then calls `forget()` as a forced read does (480 points an hour
+      instead of about 60). No GitHub repository holds a map yet: this was never observed.
+- [ ] The timer on GitHub: the ring fills over 30 s; the debug log shows one `gh api`
+      (the conditional request) every 30 s, and the listing of the maps every 5 min.
 - [ ] A rate limit, if one is ever met: note the exit code, `stderr` and headers of `gh`.
       The form the adapter recognizes is assumed from GitHub's documentation.

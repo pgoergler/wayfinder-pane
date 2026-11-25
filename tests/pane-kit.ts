@@ -1,6 +1,7 @@
 import type { On } from 'claude-code'
-import type { Engine } from 'claude-code/testing'
+import { mock, type Engine, type MockClock } from 'claude-code/testing'
 import { fakeFs, noGitRepository, ROOT, type FakeFs, type FakeGit, type Tree } from './fake-fs'
+import type { FakeGh } from './fake-gh'
 
 /** The pane as the desktop app asks for it. */
 export const PANE = {
@@ -26,6 +27,22 @@ export interface Repository {
   toasts: string[]
   /** The plugin's store, as it stands. */
   store: Map<string, unknown>
+  /** The engine's clock: it moves only when the test moves it. */
+  clock: MockClock
+  /** Whether a surface draws the pane once opened; a test turns it off. */
+  surface: { isAttached: boolean }
+  /** Every line the mod wrote to the session's log. */
+  logs: string[]
+}
+
+/** Where the clock of a test starts: 2026-11-25, 14:02:11 on the machine. */
+export const START = new Date(2026, 10, 25, 14, 2, 11).getTime()
+
+interface World {
+  git?: FakeGit
+  /** `gh`, for a repository whose tracker is GitHub. */
+  gh?: FakeGh
+  stored?: Record<string, unknown>
 }
 
 const answered = <T>(reading: Promise<T>): Promise<{ value: T } | { deny: string }> =>
@@ -36,25 +53,52 @@ const answered = <T>(reading: Promise<T>): Promise<{ value: T } | { deny: string
 
 /**
  * Stands for the engine under the mod: the folder of the session is `ROOT`,
- * holding `tree`; `git` answers as outside a repository unless given; the
- * store holds `stored`. A path the tree lacks is refused as the app refuses it.
+ * holding `tree`; `git` answers as outside a repository unless given, `gh`
+ * as given; the store holds `stored`; the clock stands at `START`. A path the tree lacks is refused as the app refuses it.
  */
 export const repository = (
   on: On,
   tree: Tree,
-  { git = noGitRepository(), stored = {} }: { git?: FakeGit; stored?: Record<string, unknown> } = {},
+  { git = noGitRepository(), gh, stored = {} }: World = {},
 ): Repository => {
   const fs = fakeFs(tree)
   const opened: unknown[] = []
   const toasts: string[] = []
+  const logs: string[] = []
+  const clock = mock.clock(on, { now: START })
+  const surface = { isAttached: true }
+  let isOpen = false
 
   on('command.register', () => ({ value: { command: 'wayfinder-pane' } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.root', () => ({ value: ROOT }))
+  on('session.attach', (_, e) => ({ clientId: e.clientId }))
+  on('turn.complete', (_, e) => ({ text: e.answer }))
   on('ui.open', (_, e) => {
     opened.push(e)
+    isOpen = true
 
-    return { value: { isPlaced: true } }
+    return {
+      value: surface.isAttached ? { isPlaced: true } : { isPlaced: false, reason: 'no-surface' },
+    }
+  })
+  on('ui.panes', () => ({
+    value: isOpen
+      ? [
+          {
+            id: PANE.requestId,
+            title: PANE.props.title,
+            isShown: surface.isAttached,
+            isFocused: false,
+            isPlaced: surface.isAttached,
+          },
+        ]
+      : [],
+  }))
+  on('ui.log', (_, e) => {
+    logs.push(e.text)
+
+    return { value: undefined }
   })
   on('ui.toast', (_, e) => {
     toasts.push(e.text)
@@ -71,7 +115,7 @@ export const repository = (
     ),
   }))
   on('process.run', (_, e) =>
-    git.run(e.argv, e.init).then(
+    (e.argv[0] === 'gh' && gh !== undefined ? gh : git).run(e.argv, e.init).then(
       result => ({ value: { ...result, isStdoutTruncated: false, isStderrTruncated: false } }),
       (error: Error) => ({ deny: error.message }),
     ),
@@ -84,7 +128,7 @@ export const repository = (
     return { value: undefined }
   })
 
-  return { fs, opened, toasts, store }
+  return { fs, opened, toasts, store, clock, surface, logs }
 }
 
 export const startSession = ($: Engine) =>
@@ -96,4 +140,17 @@ export const runCommand = ($: Engine) =>
     args: '',
     origin: { kind: 'composer' },
     presentation: { isFullscreen: false, columns: 80 },
+  })
+
+export const attachSurface = ($: Engine) =>
+  $.session.attach({ surface: 'desktop', clientId: 'desktop:default' })
+
+export const completeTurn = ($: Engine, agentId?: string) =>
+  $.turn.complete({
+    reason: 'answer',
+    answer: 'Done.',
+    durationMs: 1200,
+    isAborted: false,
+    turnId: 'turn-1',
+    ...(agentId === undefined ? {} : { agentId }),
   })

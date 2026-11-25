@@ -6,8 +6,9 @@ frontier. It reads maps through a tracker port with two adapters: local markdown
 GitHub Issues. It never writes to the tracker.
 
 Status: the pane shows a map. It opens by itself in a repository that has one, and on
-`/wayfinder-pane` anywhere; "Refresh" reads the tracker again. Not built yet: the automatic
-re-read, what "Next" and "Start" launch, the display of errors and "Fix".
+`/wayfinder-pane` anywhere. It reads the tracker again by itself (a timer, the end of a turn,
+a surface that attaches) and on "Refresh"; a read that fails keeps the last map, marked stale.
+Not built yet: what "Next" and "Start" launch, the display of errors and "Fix".
 
 ## Layout
 

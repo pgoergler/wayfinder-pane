@@ -2,7 +2,9 @@ import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
 import { drawPane, type PaneActions } from './pane/drawing'
-import { load, type PaneIo } from './pane/loading'
+import { load } from './pane/loading'
+import { onSessionEvent, onTick, refreshNow, type RefreshIo } from './pane/refreshing'
+import { TICK_MS } from './pane/rhythm'
 
 const PANE = 'maps'
 const TITLE = 'Wayfinder'
@@ -11,17 +13,21 @@ const COMMAND = 'wayfinder-pane'
 // Bump the tag when `PaneView` changes: it declines what an earlier version
 // stored, which outlives a reload.
 const viewAtom = atom({ plugin: 'wayfinder-pane', key: 'view' } as const, { kind: 'unread' }, {
-  shape: 'view-1',
+  shape: 'view-2',
+})
+const pulseAtom = atom({ plugin: 'wayfinder-pane', key: 'pulse' } as const, {
+  at: 0,
+  periodMs: null,
 })
 const unfoldedAtom = atom({ plugin: 'wayfinder-pane', key: 'unfolded' } as const, {})
 const isClosedAtom = atom({ plugin: 'wayfinder-pane', key: 'isClosed' } as const, false)
 
 // `claude plugin validate` wants `$` spelled `$.noun.event(...)` where it is
-// called, never handed to a function: each hook that loads the view builds
-// its own `PaneIo`, the same in every one.
+// called, never handed to a function: each hook that reads the tracker builds
+// its own `RefreshIo`, the same in every one.
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
-    const io: PaneIo = {
+    const io: RefreshIo = {
       root: () => $.session.root(),
       files: {
         exists: path => $.fs.exists(path),
@@ -30,11 +36,20 @@ export const register: Register = on => {
         stat: path => $.fs.stat(path),
       },
       run: (argv, init) => $.process.run(argv, init),
-      now: () => Date.now(),
+      now: () => $.clock.now(),
       stored: key => $.store.get(key),
       store: (key, value) => $.store.set(key, value),
       view: () => read($, viewAtom),
       show: view => update($, viewAtom, () => view),
+      beat: pulse => update($, pulseAtom, () => pulse),
+      isClosed: () => read($, isClosedAtom),
+      seat: async () => {
+        const pane = (await $.ui.panes()).find(open => open.id === PANE)
+
+        return pane === undefined ? 'absent' : pane.isPlaced ? 'drawn' : 'undrawn'
+      },
+      open: () => $.ui.open({ id: PANE, title: TITLE }),
+      report: message => $.ui.log(message),
     }
 
     await $.command.register({
@@ -48,11 +63,15 @@ export const register: Register = on => {
       if (view.kind !== 'no-map') void $.ui.open({ id: PANE, title: TITLE })
     }
 
+    // The only way to see what other sessions write. It stops at a reload,
+    // which runs this hook again.
+    $.clock.every(TICK_MS, () => void onTick(io))
+
     return next(e)
   })
 
   on('command.run', { command: COMMAND }, async $ => {
-    const io: PaneIo = {
+    const io: RefreshIo = {
       root: () => $.session.root(),
       files: {
         exists: path => $.fs.exists(path),
@@ -61,11 +80,20 @@ export const register: Register = on => {
         stat: path => $.fs.stat(path),
       },
       run: (argv, init) => $.process.run(argv, init),
-      now: () => Date.now(),
+      now: () => $.clock.now(),
       stored: key => $.store.get(key),
       store: (key, value) => $.store.set(key, value),
       view: () => read($, viewAtom),
       show: view => update($, viewAtom, () => view),
+      beat: pulse => update($, pulseAtom, () => pulse),
+      isClosed: () => read($, isClosedAtom),
+      seat: async () => {
+        const pane = (await $.ui.panes()).find(open => open.id === PANE)
+
+        return pane === undefined ? 'absent' : pane.isPlaced ? 'drawn' : 'undrawn'
+      },
+      open: () => $.ui.open({ id: PANE, title: TITLE }),
+      report: message => $.ui.log(message),
     }
 
     await update($, isClosedAtom, () => false)
@@ -81,14 +109,9 @@ export const register: Register = on => {
     return next(e)
   })
 
-  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    if (e.surface !== 'desktop') {
-      const { Text } = $.ui.resolve(e)
-
-      return <Text dimColor>Wayfinder draws in the desktop app only.</Text>
-    }
-
-    const io: PaneIo = {
+  // A surface comes back: it catches up on what the timer skipped meanwhile.
+  on('session.attach', async ($, e, next) => {
+    const io: RefreshIo = {
       root: () => $.session.root(),
       files: {
         exists: path => $.fs.exists(path),
@@ -97,14 +120,95 @@ export const register: Register = on => {
         stat: path => $.fs.stat(path),
       },
       run: (argv, init) => $.process.run(argv, init),
-      now: () => Date.now(),
+      now: () => $.clock.now(),
       stored: key => $.store.get(key),
       store: (key, value) => $.store.set(key, value),
       view: () => read($, viewAtom),
       show: view => update($, viewAtom, () => view),
+      beat: pulse => update($, pulseAtom, () => pulse),
+      isClosed: () => read($, isClosedAtom),
+      seat: async () => {
+        const pane = (await $.ui.panes()).find(open => open.id === PANE)
+
+        return pane === undefined ? 'absent' : pane.isPlaced ? 'drawn' : 'undrawn'
+      },
+      open: () => $.ui.open({ id: PANE, title: TITLE }),
+      report: message => $.ui.log(message),
+    }
+
+    const attached = await next(e)
+    await onSessionEvent(io)
+
+    return attached
+  })
+
+  // The turn of this session is what most often wrote to the tracker. A
+  // subagent's turn ends inside it and is not waited for.
+  on('turn.complete', async ($, e, next) => {
+    const io: RefreshIo = {
+      root: () => $.session.root(),
+      files: {
+        exists: path => $.fs.exists(path),
+        read: path => $.fs.read(path),
+        list: async path => [...(await $.fs.list(path))],
+        stat: path => $.fs.stat(path),
+      },
+      run: (argv, init) => $.process.run(argv, init),
+      now: () => $.clock.now(),
+      stored: key => $.store.get(key),
+      store: (key, value) => $.store.set(key, value),
+      view: () => read($, viewAtom),
+      show: view => update($, viewAtom, () => view),
+      beat: pulse => update($, pulseAtom, () => pulse),
+      isClosed: () => read($, isClosedAtom),
+      seat: async () => {
+        const pane = (await $.ui.panes()).find(open => open.id === PANE)
+
+        return pane === undefined ? 'absent' : pane.isPlaced ? 'drawn' : 'undrawn'
+      },
+      open: () => $.ui.open({ id: PANE, title: TITLE }),
+      report: message => $.ui.log(message),
+    }
+
+    const completed = await next(e)
+    if (e.agentId === undefined) await onSessionEvent(io)
+
+    return completed
+  })
+
+  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
+    if (e.surface !== 'desktop') {
+      const { Text } = $.ui.resolve(e)
+
+      return <Text dimColor>Wayfinder draws in the desktop app only.</Text>
+    }
+
+    const io: RefreshIo = {
+      root: () => $.session.root(),
+      files: {
+        exists: path => $.fs.exists(path),
+        read: path => $.fs.read(path),
+        list: async path => [...(await $.fs.list(path))],
+        stat: path => $.fs.stat(path),
+      },
+      run: (argv, init) => $.process.run(argv, init),
+      now: () => $.clock.now(),
+      stored: key => $.store.get(key),
+      store: (key, value) => $.store.set(key, value),
+      view: () => read($, viewAtom),
+      show: view => update($, viewAtom, () => view),
+      beat: pulse => update($, pulseAtom, () => pulse),
+      isClosed: () => read($, isClosedAtom),
+      seat: async () => {
+        const pane = (await $.ui.panes()).find(open => open.id === PANE)
+
+        return pane === undefined ? 'absent' : pane.isPlaced ? 'drawn' : 'undrawn'
+      },
+      open: () => $.ui.open({ id: PANE, title: TITLE }),
+      report: message => $.ui.log(message),
     }
     const act: PaneActions = {
-      refresh: () => load(io, { isForced: true }),
+      refresh: () => refreshNow(io),
       select: mapId => load(io, { pick: mapId }),
       toggle: section =>
         update($, unfoldedAtom, unfolded => ({ ...unfolded, [section]: !unfolded[section] })),
@@ -113,6 +217,9 @@ export const register: Register = on => {
       start: () => $.ui.toast('Wayfinder: "Start" is not wired yet.'),
     }
 
-    return drawPane($.ui.resolve(e), act, await read($, viewAtom), await read($, unfoldedAtom))
+    return drawPane($.ui.resolve(e), act, await read($, viewAtom), await read($, unfoldedAtom), {
+      pulse: await read($, pulseAtom),
+      now: await $.clock.now(),
+    })
   })
 }

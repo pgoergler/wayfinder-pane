@@ -7,15 +7,27 @@ import {
   BAR_HEIGHT,
   BAR_WIDTH,
   DOT_SIZE,
+  RING_SIZE,
   SECTION_COLORS,
   badge,
   badgeWidth,
   dot,
+  ring,
   segmentBar,
   tint,
 } from './graphics'
-import type { MapDocument, PaneView } from './view'
-import { fromRoot, itemCount, markdownLink, rowHint, ticketNumber } from './wording'
+import { resumesAt } from './rhythm'
+import type { MapDocument, PaneView, Pulse } from './view'
+import {
+  FAILURE_TITLES,
+  clockTime,
+  fromRoot,
+  itemCount,
+  markdownLink,
+  resumption,
+  rowHint,
+  ticketNumber,
+} from './wording'
 
 /** The gestures of the pane; the drawing decides none of them. */
 export interface PaneActions {
@@ -42,12 +54,78 @@ const SECTION_TITLES: Record<Section, string> = {
 type Desktop = Elements['desktop']
 type MapView = Extract<PaneView, { kind: 'map' }>
 
+/** What the drawing knows of the reads: the last one, and the time it is drawn at. */
+export interface Reads {
+  pulse: Pulse
+  now: number
+}
+
+/** A gesture that is not offered now: a native `Button` cannot be disabled. */
+const drawIdle = ({ Box, Text }: Desktop, label: string) => (
+  <Box borderStyle="round" borderDimColor paddingX={1}>
+    <Text dimColor>{label}</Text>
+  </Box>
+)
+
+/**
+ * "Refresh", then what the timer does: the ring that fills until its next
+ * read, or the time a rate limit lifts, during which "Refresh" is idle.
+ */
+const drawRefresh = (
+  ui: Desktop,
+  act: PaneActions,
+  view: PaneView,
+  { pulse, now }: Reads,
+  mood: string,
+) => {
+  const { Box, Text, Button, Svg } = ui
+  const resetAt = resumesAt(view)
+
+  if (resetAt !== null && now < resetAt) {
+    return (
+      <Box flexDirection="row" alignItems="center" gap={1}>
+        {drawIdle(ui, 'Refresh')}
+        <Text dimColor size="caption">
+          {resumption(resetAt, now)}
+        </Text>
+      </Box>
+    )
+  }
+
+  return (
+    <Box flexDirection="row" alignItems="center" gap={1}>
+      <Button key="refresh" onPress={() => act.refresh()}>
+        Refresh
+      </Button>
+      {pulse.periodMs !== null && pulse.periodMs > 0 && (
+        <Box flexDirection="row" alignItems="center" gap={1}>
+          <Text dimColor size="caption">
+            {mood}
+          </Text>
+          <Svg
+            source={ring(pulse.periodMs, pulse.at)}
+            alt="time to the next read"
+            width={RING_SIZE}
+            height={RING_SIZE}
+            isInteractive
+          />
+        </Box>
+      )}
+    </Box>
+  )
+}
+
 /** A screen that holds no map: what happened, then the way out. */
 const drawNotice = (
-  { Box, Text, Button, Svg }: Desktop,
+  ui: Desktop,
   act: PaneActions,
+  view: PaneView,
+  reads: Reads,
   notice: { icon: 'ready' | 'error'; title: string; lines: string[]; command?: string },
-) => (
+) => {
+  const { Box, Text, Svg } = ui
+
+  return (
   <Box flexDirection="column" alignItems="center" gap={1} paddingX={1} paddingY={2}>
     <Svg source={dot(notice.icon, 28)} alt={notice.title} width={28} height={28} />
     <Text size="heading" weight="semibold">
@@ -61,14 +139,14 @@ const drawNotice = (
         Chart one with <Text mono>{notice.command}</Text>
       </Text>
     )}
-    <Button key="refresh" onPress={() => act.refresh()}>
-      Refresh
-    </Button>
+    {drawRefresh(ui, act, view, reads, notice.icon === 'error' ? 'retrying' : 'watching')}
   </Box>
-)
+  )
+}
 
-const drawHeader = ({ Box, Text, Button, Select, Svg }: Desktop, act: PaneActions, view: MapView) => {
-  const { map, summaries } = view
+const drawHeader = (ui: Desktop, act: PaneActions, view: MapView, reads: Reads) => {
+  const { Box, Text, Button, Select, Svg } = ui
+  const { map, summaries, stale } = view
   const summary = summarizeMap(map)
   const status = mapStatus(summary)
   const done = map.tickets.length - summary.open
@@ -110,13 +188,27 @@ const drawHeader = ({ Box, Text, Button, Select, Svg }: Desktop, act: PaneAction
         </Text>
       </Box>
       <Box flexDirection="row" alignItems="center" gap={1}>
-        <Button key="next" onPress={() => act.next(map)}>
-          Next
-        </Button>
-        <Button key="refresh" onPress={() => act.refresh()}>
-          Refresh
-        </Button>
+        {stale === null ? (
+          <Button key="next" onPress={() => act.next(map)}>
+            Next
+          </Button>
+        ) : (
+          // A stale map launches nothing: what it calls ready may not be.
+          drawIdle(ui, 'Next')
+        )}
+        {drawRefresh(ui, act, view, reads, stale === null ? 'live' : 'retrying')}
       </Box>
+      {stale !== null && (
+        <Box key="stale" flexDirection="column" borderStyle="round" borderColor="error" paddingX={1}>
+          <Text color="error" weight="semibold">
+            {FAILURE_TITLES[stale.kind]}
+          </Text>
+          <Text size="caption">{stale.message}</Text>
+          <Text size="caption" dimColor>
+            Showing the last successful read, {clockTime(view.readAt)}.
+          </Text>
+        </Box>
+      )}
       {map.errors.map(error => (
         <Text color="error" size="caption">
           {error.file}: {error.rule}
@@ -166,7 +258,7 @@ const drawTickets = ({ Box, Text, Button, Svg, Markdown }: Desktop, act: PaneAct
             <Box flexGrow={1} flexShrink={1} minWidth={0}>
               <Markdown text={markdownLink(ticket.title, ticket.id)} dimColor={state?.kind === 'done'} />
             </Box>
-            {state?.kind === 'ready' ? (
+            {state?.kind === 'ready' && view.stale === null ? (
               // A hover can only reveal: the place of "Start" is kept, and it
               // lands there in absolute, so nothing around it moves.
               <Box flexShrink={0} flexDirection="row" alignItems="center" gap={1}>
@@ -275,31 +367,32 @@ export const drawPane = (
   act: PaneActions,
   view: PaneView,
   unfolded: Readonly<Record<string, boolean>>,
+  reads: Reads,
 ) => {
   const { Box } = ui
 
   switch (view.kind) {
     case 'unread':
-      return drawNotice(ui, act, {
+      return drawNotice(ui, act, view, reads, {
         icon: 'ready',
         title: 'Maps not read yet',
         lines: ['The tracker of this repository was not read in this session.'],
       })
     case 'no-map':
-      return drawNotice(ui, act, {
+      return drawNotice(ui, act, view, reads, {
         icon: 'ready',
         title: 'No map',
         lines: ['This repository has no wayfinder map yet.'],
         command: '/wayfinder <your idea>',
       })
     case 'unrecognized':
-      return drawNotice(ui, act, {
+      return drawNotice(ui, act, view, reads, {
         icon: 'error',
         title: `Unknown tracker: ${view.declared ?? 'none declared'}`,
         lines: ['docs/agents/issue-tracker.md declares a tracker this pane cannot read.'],
       })
     case 'failure':
-      return drawNotice(ui, act, {
+      return drawNotice(ui, act, view, reads, {
         icon: 'error',
         title: `Tracker failure: ${view.failure.kind}`,
         lines: [view.failure.message],
@@ -307,7 +400,7 @@ export const drawPane = (
     case 'map':
       return (
         <Box flexDirection="column" gap={1} paddingX={1}>
-          {drawHeader(ui, act, view)}
+          {drawHeader(ui, act, view, reads)}
           {drawTickets(ui, act, view)}
           {drawSections(ui, act, view, unfolded)}
         </Box>

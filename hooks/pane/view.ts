@@ -1,5 +1,5 @@
 import type { MapSummary, TrackerFailure, WayfinderMap } from '../domain/model'
-import type { WayfinderPaneView } from '../../types'
+import type { WayfinderPanePulse, WayfinderPaneView } from '../../types'
 
 /**
  * A document shown under a map. `path` opens it: relative to the folder of
@@ -27,7 +27,23 @@ export type PaneView =
       summaries: MapSummary[]
       map: WayfinderMap
       documents: MapDocument[]
+      /** When the tracker last answered for this map, in epoch milliseconds. */
+      readAt: number
+      /**
+       * Why the last read failed, `null` when it did not: the map is then the
+       * one of `readAt`, kept on show.
+       */
+      stale: TrackerFailure | null
     }
+
+/**
+ * The last read, whatever asked for it, and how long the timer waits before
+ * the next (`null` while it waits for a rate limit to lift): the loader.
+ */
+export interface Pulse {
+  at: number
+  periodMs: number | null
+}
 
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never
 
@@ -36,3 +52,4 @@ type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never
  * must be self-contained) and `PaneView` stop being the same type.
  */
 export const VIEW_IS_THE_CONTRACT: Same<PaneView, WayfinderPaneView> = true
+export const PULSE_IS_THE_CONTRACT: Same<Pulse, WayfinderPanePulse> = true

@@ -58,13 +58,19 @@ export type WayfinderPaneView =
       summaries: WayfinderPaneSummary[]
       map: WayfinderPaneMap
       documents: WayfinderPaneDocument[]
+      readAt: number
+      stale: WayfinderPaneFailure | null
     }
+
+export type WayfinderPanePulse = { at: number; periodMs: number | null }
 
 declare module 'claude-code' {
   interface PluginState {
     'wayfinder-pane': {
       /** The last answer of the tracker, as the pane draws it. */
       view: Shaped<WayfinderPaneView>
+      /** The last read and the wait before the timer's next: the loader. */
+      pulse: WayfinderPanePulse
       /** The sections unfolded, by map and section. */
       unfolded: Record<string, boolean>
       /** Whether the person closed the pane in this session. */

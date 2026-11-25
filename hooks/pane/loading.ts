@@ -1,5 +1,5 @@
 import { chooseAdapter } from '../domain/adapter-choice'
-import type { Tracker } from '../domain/model'
+import type { MapRef, Tracker } from '../domain/model'
 import { createGitHubTracker } from '../github/tracker'
 import {
   createLocalMarkdownTracker,
@@ -7,8 +7,9 @@ import {
   type RunProcess,
 } from '../local-markdown/tracker'
 import { listDocuments } from './documents'
-import { readView } from './reading'
-import type { PaneView, TrackerKind } from './view'
+import { pollView, readView } from './reading'
+import { periodOf, type LastReads } from './rhythm'
+import type { PaneView, Pulse, TrackerKind } from './view'
 
 export const TRACKER_DOCUMENT = 'docs/agents/issue-tracker.md'
 
@@ -21,14 +22,16 @@ export interface PaneIo {
   root(): Promise<string>
   files: LocalFiles & { exists(path: string): Promise<boolean> }
   run: RunProcess
-  /** The time, in epoch milliseconds. */
-  now(): number
+  /** The time of the engine's clock, in epoch milliseconds. */
+  now(): Promise<number>
   /** The plugin's store, kept between sessions. */
   stored(key: string): Promise<unknown>
   store(key: string, value: string): Promise<void>
   /** The view on show, and its replacement. */
   view(): Promise<PaneView>
   show(view: PaneView): Promise<unknown>
+  /** Tells the loader a read just ended. */
+  beat(pulse: Pulse): Promise<unknown>
 }
 
 /** The tracker of a repository, kept between reads for the cache it holds. */
@@ -43,6 +46,15 @@ interface Connection {
 let connection: Connection | undefined
 /** The io of the hook now loading: a kept tracker reads through the latest one. */
 let current: PaneIo | undefined
+/** The time of the load under way: the adapters read it without waiting. */
+let clock = 0
+const reads: LastReads = { readAt: 0, listedAt: 0 }
+
+/** When the tracker was last asked: what the timer counts from. */
+export const lastReads = (): LastReads => ({ ...reads })
+
+/** The tracker last read; local markdown before any read. */
+export const trackerKind = (): TrackerKind => connection?.kind ?? 'local-markdown'
 
 const io = (): PaneIo => {
   if (current === undefined) throw new Error('the tracker was read outside a load')
@@ -56,7 +68,7 @@ const connect = (root: string, kind: TrackerKind): Connection => {
   const run: RunProcess = (argv, init) => io().run(argv, init)
 
   if (kind === 'github') {
-    const tracker = createGitHubTracker({ run, root, now: () => io().now() })
+    const tracker = createGitHubTracker({ run, root, now: () => clock })
     connection = { root, kind, tracker, forget: () => tracker.forget() }
   } else {
     const tracker = createLocalMarkdownTracker({
@@ -85,6 +97,11 @@ export interface LoadOptions {
   pick?: string
   /** A read asked for by the person: nothing the tracker kept is trusted. */
   isForced?: boolean
+  /**
+   * A read of the timer between two listings of the maps: the map on show
+   * alone. Without a map on show, the maps are listed all the same.
+   */
+  isPoll?: boolean
 }
 
 /**
@@ -92,15 +109,22 @@ export interface LoadOptions {
  * the map on show stays, else the one last chosen in this repository, else
  * the domain's default. A tracker document that names an unknown tracker is
  * shown as such: no adapter is tried in its place.
+ *
+ * A read that fails once a map was read keeps that map on show, marked stale
+ * with the failure.
  */
 export const load = async (
   paneIo: PaneIo,
-  { pick, isForced = false }: LoadOptions = {},
+  { pick, isForced = false, isPoll = false }: LoadOptions = {},
 ): Promise<PaneView> => {
   current = paneIo
   let view: PaneView
+  let shown: PaneView = { kind: 'unread' }
+  let hasListed = true
 
   try {
+    clock = await paneIo.now()
+    shown = await paneIo.view()
     const root = await paneIo.root()
     const document = `${root}/${TRACKER_DOCUMENT}`
     const choice = chooseAdapter(
@@ -114,26 +138,32 @@ export const load = async (
       if (isForced) forget()
       if (pick !== undefined) await paneIo.store(selectionKey(root), pick)
 
-      const shown = await paneIo.view()
       const stored = await paneIo.stored(selectionKey(root))
       const remembered =
         pick ??
         (shown.kind === 'map' ? shown.map.ref.id : typeof stored === 'string' ? stored : undefined)
 
-      view = await readView({
-        tracker,
-        kind,
-        remembered,
-        documentsOf: ref =>
-          listDocuments(paneIo.files, root, kind === 'local-markdown' ? ref.location : null),
-      })
+      const documentsOf = (ref: MapRef) =>
+        listDocuments(paneIo.files, root, kind === 'local-markdown' ? ref.location : null)
+
+      const polled =
+        isPoll && pick === undefined && shown.kind === 'map' && shown.tracker === kind
+          ? await pollView({ tracker, kind, shown, documentsOf, now: clock })
+          : null
+      hasListed = polled === null
+      view = polled ?? (await readView({ tracker, kind, remembered, documentsOf, now: clock }))
     }
   } catch (error) {
     // Nothing the adapters foresaw: shown as it came, never swallowed.
     view = { kind: 'failure', failure: { kind: 'unreachable', message: messageOf(error) } }
   }
 
+  reads.readAt = clock
+  if (hasListed) reads.listedAt = clock
+  if (view.kind === 'failure' && shown.kind === 'map') view = { ...shown, stale: view.failure }
+
   await paneIo.show(view)
+  await paneIo.beat({ at: clock, periodMs: periodOf(view, trackerKind(), clock) })
 
   return view
 }

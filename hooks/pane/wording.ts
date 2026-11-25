@@ -1,4 +1,4 @@
-import type { Ticket } from '../domain/model'
+import type { Ticket, TrackerFailure } from '../domain/model'
 import type { TicketState } from '../domain/ticket-state'
 import { dirname, join } from '../local-markdown/paths'
 
@@ -59,3 +59,28 @@ const RELATIVE_LINK = /\]\((?!<)(?![a-z][a-z0-9+.-]*:)(?![/#])([^)\s]+)\)/gi
  */
 export const fromRoot = (markdown: string, mapFile: string): string =>
   markdown.replace(RELATIVE_LINK, (_, target: string) => `](${join(dirname(mapFile), target)})`)
+
+/** What an access failure is called, whatever screen says it. */
+export const FAILURE_TITLES: Record<TrackerFailure['kind'], string> = {
+  'tool-missing': 'GitHub CLI not found',
+  'not-authenticated': 'GitHub CLI is not signed in',
+  'rate-limited': 'GitHub rate limit reached',
+  unreachable: 'Tracker unreachable',
+}
+
+const twoDigits = (value: number): string => String(value).padStart(2, '0')
+
+/** A time of day, to the second, on the clock of the machine: `14:02:11`. */
+export const clockTime = (epochMs: number): string => {
+  const date = new Date(epochMs)
+
+  return [date.getHours(), date.getMinutes(), date.getSeconds()].map(twoDigits).join(':')
+}
+
+/** When a rate limit lifts: `Reading resumes at 14:32, in 12 min.` */
+export const resumption = (resetAt: number, now: number): string => {
+  const date = new Date(resetAt)
+  const minutes = Math.max(1, Math.ceil((resetAt - now) / 60_000))
+
+  return `Reading resumes at ${twoDigits(date.getHours())}:${twoDigits(date.getMinutes())}, in ${minutes} min.`
+}
