@@ -296,11 +296,21 @@ const drawTickets = (ui: Desktop, act: PaneActions, view: MapView, reads: Reads)
             </Box>
             {state?.kind === 'ready' && view.stale === null ? (
               // A hover can only reveal: the place of "Start" is kept, and it
-              // lands there in absolute, so nothing around it moves.
-              <Box flexShrink={0} flexDirection="row" alignItems="center" gap={1}>
+              // lands there in absolute, so nothing around it moves. The kept place
+              // stretches to the height of the hint and centres "Start" on it: a box
+              // without a height hung the button from the middle of the row.
+              <Box flexShrink={0} flexDirection="row" gap={1}>
                 {hint}
                 <Box width={7} position="relative">
-                  <Box position="absolute" right={0} top={0} display="none" hover={{ display: 'flex' }}>
+                  <Box
+                    position="absolute"
+                    right={0}
+                    top={0}
+                    bottom={0}
+                    alignItems="center"
+                    display="none"
+                    hover={{ display: 'flex' }}
+                  >
                     <Button key={`start-${ticket.id}`} onPress={() => act.start(view.tracker, map, ticket)}>
                       Start
                     </Button>
