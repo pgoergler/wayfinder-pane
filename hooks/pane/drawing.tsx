@@ -1,0 +1,316 @@
+import type { Elements, RenderChildren } from 'claude-code'
+import { mapStatus, summarizeMap } from '../domain/map-status'
+import type { Ticket, WayfinderMap } from '../domain/model'
+import { ticketState } from '../domain/ticket-state'
+import {
+  BADGE_HEIGHT,
+  BAR_HEIGHT,
+  BAR_WIDTH,
+  DOT_SIZE,
+  SECTION_COLORS,
+  badge,
+  badgeWidth,
+  dot,
+  segmentBar,
+  tint,
+} from './graphics'
+import type { MapDocument, PaneView } from './view'
+import { fromRoot, itemCount, markdownLink, rowHint, ticketNumber } from './wording'
+
+/** The gestures of the pane; the drawing decides none of them. */
+export interface PaneActions {
+  refresh(): unknown
+  select(mapId: string): unknown
+  /** Folds or unfolds a section, named by `sectionKey`. */
+  toggle(section: string): unknown
+  next(map: WayfinderMap): unknown
+  start(map: WayfinderMap, ticket: Ticket): unknown
+}
+
+export type Section = keyof typeof SECTION_COLORS
+
+export const sectionKey = (map: WayfinderMap, section: Section): string =>
+  `${map.ref.id}:${section}`
+
+const HOVER_GREY = 'rgba(128, 128, 128, 0.2)'
+const SECTION_TITLES: Record<Section, string> = {
+  notYetSpecified: 'Not yet specified',
+  outOfScope: 'Out of scope',
+  documents: 'Documents',
+}
+
+type Desktop = Elements['desktop']
+type MapView = Extract<PaneView, { kind: 'map' }>
+
+/** A screen that holds no map: what happened, then the way out. */
+const drawNotice = (
+  { Box, Text, Button, Svg }: Desktop,
+  act: PaneActions,
+  notice: { icon: 'ready' | 'error'; title: string; lines: string[]; command?: string },
+) => (
+  <Box flexDirection="column" alignItems="center" gap={1} paddingX={1} paddingY={2}>
+    <Svg source={dot(notice.icon, 28)} alt={notice.title} width={28} height={28} />
+    <Text size="heading" weight="semibold">
+      {notice.title}
+    </Text>
+    {notice.lines.map(line => (
+      <Text dimColor>{line}</Text>
+    ))}
+    {notice.command !== undefined && (
+      <Text dimColor size="caption">
+        Chart one with <Text mono>{notice.command}</Text>
+      </Text>
+    )}
+    <Button key="refresh" onPress={() => act.refresh()}>
+      Refresh
+    </Button>
+  </Box>
+)
+
+const drawHeader = ({ Box, Text, Button, Select, Svg }: Desktop, act: PaneActions, view: MapView) => {
+  const { map, summaries } = view
+  const summary = summarizeMap(map)
+  const status = mapStatus(summary)
+  const done = map.tickets.length - summary.open
+
+  return (
+    <Box flexDirection="column" gap={1} paddingX={1}>
+      <Box flexDirection="row" alignItems="center" justifyContent="space-between" gap={1}>
+        <Box flexGrow={1} flexShrink={1} minWidth={0}>
+          <Select
+            key="map"
+            value={map.ref.id}
+            options={summaries.map(other => ({
+              value: other.ref.id,
+              label: `${other.ref.title} — ${mapStatus(other)}`,
+            }))}
+            onSelect={value => void act.select(value)}
+          />
+        </Box>
+        <Box flexShrink={0}>
+          <Svg
+            source={badge(status)}
+            alt={`map state: ${status}`}
+            width={badgeWidth(status)}
+            height={BADGE_HEIGHT}
+          />
+        </Box>
+      </Box>
+      <Box flexDirection="row" alignItems="center" gap={1}>
+        <Svg
+          source={segmentBar(map.tickets.length, done, summary.claimed)}
+          alt={`${done} of ${map.tickets.length} tickets done, ${summary.claimed} in progress`}
+          width={BAR_WIDTH}
+          height={BAR_HEIGHT}
+          isInteractive
+        />
+        <Text size="caption" weight="semibold" tabular>
+          {String(done)}
+          <Text dimColor> / {String(map.tickets.length)}</Text>
+        </Text>
+      </Box>
+      <Box flexDirection="row" alignItems="center" gap={1}>
+        <Button key="next" onPress={() => act.next(map)}>
+          Next
+        </Button>
+        <Button key="refresh" onPress={() => act.refresh()}>
+          Refresh
+        </Button>
+      </Box>
+      {map.errors.map(error => (
+        <Text color="error" size="caption">
+          {error.file}: {error.rule}
+        </Text>
+      ))}
+    </Box>
+  )
+}
+
+const drawTickets = ({ Box, Text, Button, Svg, Markdown }: Desktop, act: PaneActions, view: MapView) => {
+  const { map } = view
+  const byNumber = [...map.tickets].sort((a, b) => a.number - b.number)
+
+  return (
+    <Box flexDirection="column">
+      <Box paddingX={1}>
+        <Text size="caption" weight="semibold" dimColor>
+          TICKETS
+        </Text>
+      </Box>
+      {byNumber.map(ticket => {
+        const state = ticketState(ticket, map)
+        const pastille = state?.kind ?? 'error'
+        const hint = (
+          <Text dimColor={state !== null} color={state === null ? 'error' : undefined} size="caption">
+            {rowHint(ticket, state)}
+          </Text>
+        )
+
+        return (
+          <Box
+            key={`row-${ticket.id}`}
+            flexDirection="row"
+            alignItems="center"
+            gap={1}
+            paddingX={1}
+            hover={{ backgroundColor: HOVER_GREY }}
+          >
+            <Box flexShrink={0}>
+              <Svg source={dot(pastille)} alt={pastille} width={DOT_SIZE} height={DOT_SIZE} />
+            </Box>
+            <Box flexShrink={0}>
+              <Text dimColor mono size="footnote">
+                {ticketNumber(ticket.number)}
+              </Text>
+            </Box>
+            <Box flexGrow={1} flexShrink={1} minWidth={0}>
+              <Markdown text={markdownLink(ticket.title, ticket.id)} dimColor={state?.kind === 'done'} />
+            </Box>
+            {state?.kind === 'ready' ? (
+              // A hover can only reveal: the place of "Start" is kept, and it
+              // lands there in absolute, so nothing around it moves.
+              <Box flexShrink={0} flexDirection="row" alignItems="center" gap={1}>
+                {hint}
+                <Box width={7} position="relative">
+                  <Box position="absolute" right={0} top={0} display="none" hover={{ display: 'flex' }}>
+                    <Button key={`start-${ticket.id}`} onPress={() => act.start(map, ticket)}>
+                      Start
+                    </Button>
+                  </Box>
+                </Box>
+              </Box>
+            ) : (
+              <Box flexShrink={0}>{hint}</Box>
+            )}
+          </Box>
+        )
+      })}
+    </Box>
+  )
+}
+
+const drawDocument = ({ Text, Markdown }: Desktop, document: MapDocument) =>
+  document.kind === 'file' ? (
+    <Markdown text={markdownLink(document.label, document.path)} />
+  ) : (
+    <Text size="footnote" dimColor>
+      {document.label}
+      {document.kind === 'missing' ? ' · not created yet' : ''}
+    </Text>
+  )
+
+const drawSections = (
+  ui: Desktop,
+  act: PaneActions,
+  view: MapView,
+  unfolded: Readonly<Record<string, boolean>>,
+) => {
+  const { Box, Text, Button, Svg, Markdown } = ui
+  const { map, documents } = view
+  const written = (markdown: string) =>
+    view.tracker === 'local-markdown' ? fromRoot(markdown, map.ref.id) : markdown
+  const prose = (markdown: string) =>
+    itemCount(markdown) === 0 ? <Text dimColor>Nothing here.</Text> : <Markdown text={written(markdown)} />
+
+  const sections: { id: Section; count: number; body: () => RenderChildren }[] = [
+    {
+      id: 'notYetSpecified',
+      count: itemCount(map.notYetSpecified),
+      body: () => prose(map.notYetSpecified),
+    },
+    { id: 'outOfScope', count: itemCount(map.outOfScope), body: () => prose(map.outOfScope) },
+    {
+      id: 'documents',
+      count: documents.filter(document => document.kind !== 'missing').length,
+      body: () => documents.map(document => drawDocument(ui, document)),
+    },
+  ]
+
+  return (
+    <Box flexDirection="column" gap={1}>
+      {sections.map(section => {
+        const key = sectionKey(map, section.id)
+        const color = SECTION_COLORS[section.id]
+        const count = String(section.count)
+
+        return (
+          <Box
+            flexDirection="column"
+            borderStyle="round"
+            borderColor={color}
+            backgroundColor={tint(color, 0.1)}
+            paddingX={1}
+          >
+            <Box flexDirection="row" alignItems="center" justifyContent="space-between">
+              <Box flexDirection="row" alignItems="center" gap={1}>
+                <Button key={`toggle-${key}`} plain onPress={() => act.toggle(key)}>
+                  <Text color={color}>{unfolded[key] ? '▾' : '▸'}</Text>
+                </Button>
+                <Text color={color} weight="bold">
+                  {SECTION_TITLES[section.id]}
+                </Text>
+              </Box>
+              <Svg
+                source={badge(count, color)}
+                alt={`${count} items`}
+                width={badgeWidth(count)}
+                height={BADGE_HEIGHT}
+              />
+            </Box>
+            {unfolded[key] && (
+              <Box flexDirection="column" paddingLeft={2} paddingBottom={1}>
+                {section.body()}
+              </Box>
+            )}
+          </Box>
+        )
+      })}
+    </Box>
+  )
+}
+
+/** The pane, drawn from the last answer of the tracker. */
+export const drawPane = (
+  ui: Desktop,
+  act: PaneActions,
+  view: PaneView,
+  unfolded: Readonly<Record<string, boolean>>,
+) => {
+  const { Box } = ui
+
+  switch (view.kind) {
+    case 'unread':
+      return drawNotice(ui, act, {
+        icon: 'ready',
+        title: 'Maps not read yet',
+        lines: ['The tracker of this repository was not read in this session.'],
+      })
+    case 'no-map':
+      return drawNotice(ui, act, {
+        icon: 'ready',
+        title: 'No map',
+        lines: ['This repository has no wayfinder map yet.'],
+        command: '/wayfinder <your idea>',
+      })
+    case 'unrecognized':
+      return drawNotice(ui, act, {
+        icon: 'error',
+        title: `Unknown tracker: ${view.declared ?? 'none declared'}`,
+        lines: ['docs/agents/issue-tracker.md declares a tracker this pane cannot read.'],
+      })
+    case 'failure':
+      return drawNotice(ui, act, {
+        icon: 'error',
+        title: `Tracker failure: ${view.failure.kind}`,
+        lines: [view.failure.message],
+      })
+    case 'map':
+      return (
+        <Box flexDirection="column" gap={1} paddingX={1}>
+          {drawHeader(ui, act, view)}
+          {drawTickets(ui, act, view)}
+          {drawSections(ui, act, view, unfolded)}
+        </Box>
+      )
+  }
+}

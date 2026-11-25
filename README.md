@@ -5,15 +5,23 @@ current repository (frontier, blocked tickets, decisions) and launches a ticket 
 frontier. It reads maps through a tracker port with two adapters: local markdown and
 GitHub Issues. It never writes to the tracker.
 
-Status: bootstrap. `/wayfinder-pane` opens a pane titled `Wayfinder` that reads `No map`.
+Status: the pane shows a map. It opens by itself in a repository that has one, and on
+`/wayfinder-pane` anywhere; "Refresh" reads the tracker again. Not built yet: the automatic
+re-read, what "Next" and "Start" launch, the display of errors and "Fix".
 
 ## Layout
 
 The plugin is the repository root; there is no build step.
 
 - `.claude-plugin/plugin.json` — manifest (plugin `wayfinder-pane`).
-- `hooks/hooks.json`, `hooks/register.tsx` — the hooks module (pane id `maps`).
-- `types/index.d.ts` — the `$.state` contract.
+- `hooks/hooks.json`, `hooks/register.tsx` — the hooks module (pane id `maps`): the hooks,
+  and the `PaneIo` each builds from its `$`.
+- `hooks/domain/` — the model, the tracker port and the rules, as pure functions.
+- `hooks/local-markdown/`, `hooks/github/` — the two adapters of the port.
+- `hooks/pane/` — what the pane reads (`loading.ts`, `reading.ts`, `documents.ts`) and
+  draws (`drawing.tsx`, `graphics.ts`, `wording.ts`).
+- `types/index.d.ts` — the `$.state` contract, self-contained; `hooks/pane/view.ts` checks
+  it against the domain model.
 - `tests/*.test.ts(x)` — run by `claude plugin test`.
 - `docs/manual-checks.md` — what is checked by hand in the desktop app.
 - `.claude-plugin/types/` — the API declarations, written by the engine at each load
