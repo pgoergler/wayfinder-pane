@@ -34,6 +34,18 @@ export const rowHint = (ticket: Ticket, state: TicketState | null): string => {
   }
 }
 
+/** The longest hint a row writes: the title of the ticket keeps the room. */
+export const HINT_LENGTH = 24
+
+/** A text cut to `length` characters, the last one an ellipsis when it was longer. */
+export const shortened = (text: string, length: number = HINT_LENGTH): string => {
+  const characters = [...text]
+
+  return characters.length <= length
+    ? text
+    : `${characters.slice(0, length - 1).join('').trimEnd()}…`
+}
+
 const MARKDOWN_MARKS = /[\\`*_[\]<>]/g
 
 /** A Markdown link whose whole text is `label`: the app opens `target`. */

@@ -26,6 +26,7 @@ import {
   markdownLink,
   resumption,
   rowHint,
+  shortened,
   ticketNumber,
 } from './wording'
 
@@ -47,7 +48,7 @@ export const sectionKey = (map: WayfinderMap, section: Section): string =>
 const HOVER_GREY = 'rgba(128, 128, 128, 0.2)'
 /** How much sooner than the title the hint of a row narrows, and to what width at least. */
 const HINT_SHRINK = 100
-const HINT_FLOOR = 12
+const HINT_FLOOR = 8
 const SECTION_TITLES: Record<Section, string> = {
   notYetSpecified: 'Not yet specified',
   outOfScope: 'Out of scope',
@@ -235,7 +236,7 @@ const drawTickets = ({ Box, Text, Button, Svg, Markdown }: Desktop, act: PaneAct
       {byNumber.map(ticket => {
         const state = ticketState(ticket, map)
         const pastille = state?.kind ?? 'error'
-        const explained = rowHint(ticket, state)
+        const explained = shortened(rowHint(ticket, state))
         const hint = (
           <Text
             dimColor={state !== null}

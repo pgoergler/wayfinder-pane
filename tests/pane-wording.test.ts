@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 import { ticketState } from '../hooks/domain/ticket-state'
-import { fromRoot, itemCount, markdownLink, rowHint } from '../hooks/pane/wording'
+import { fromRoot, itemCount, markdownLink, rowHint, shortened } from '../hooks/pane/wording'
 import { BROKEN, CLAIMED, CLOSED, blockedBy, external, map, ticket } from './builders'
 
 describe('what explains the row of a ticket', () => {
@@ -56,5 +56,19 @@ describe('the links of a section of a local map', () => {
   test('an address, an anchor and an absolute path are kept', () => {
     const text = '[a](https://x.test/a) [b](#b) [c](/abs/c.md)'
     expect(fromRoot(text, '.scratch/m/MAP.md')).toBe(text)
+  })
+})
+
+describe('a hint cut short', () => {
+  test('a short one is kept as written', () => {
+    expect(shortened('blocked by 03, 08')).toBe('blocked by 03, 08')
+    expect(shortened('x'.repeat(24))).toBe('x'.repeat(24))
+  })
+
+  test('a long one ends on an ellipsis, 24 characters in all at most', () => {
+    expect(shortened('session Claude Code « Construire le lancement » (2026-11-25)')).toBe(
+      'session Claude Code « C…',
+    )
+    expect(shortened('Paul GOERGLER (session du 2026-11-25)')).toBe('Paul GOERGLER (session…')
   })
 })
