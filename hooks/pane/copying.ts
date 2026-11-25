@@ -9,16 +9,23 @@ export interface CopyIo {
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error)
 
-/** Copies a command the pane proposes, and says whether it was copied. */
-export const copyCommand = async (io: CopyIo, command: string): Promise<void> => {
+/**
+ * Copies a command the pane proposes, and says what became of it: `copied`,
+ * or why it was not. Whether it was copied.
+ */
+export const copyCommand = async (io: CopyIo, command: string, copied = 'Command copied'): Promise<boolean> => {
   try {
     const { exitCode, stderr } = await io.pipe(command)
     io.say(
       exitCode === 0
-        ? 'Command copied'
+        ? copied
         : `Wayfinder: the command was not copied (pbcopy exited ${exitCode}): ${stderr.trim()}`,
     )
+
+    return exitCode === 0
   } catch (error) {
     io.say(`Wayfinder: the command was not copied: ${messageOf(error)}`)
+
+    return false
   }
 }

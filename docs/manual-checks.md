@@ -60,23 +60,32 @@ Automated tests move a simulated clock; the app's own timer and its events are c
 
 ## Launching
 
-Automated tests check the exact link, the tickets "Start" is offered on, and the delay on a
-simulated clock. What the app does with the link is checked here, on a throwaway map.
+Automated tests check the exact command and link, the tickets "Start" is offered on, and the
+delay on a simulated clock. What the app does with them is checked here, on a throwaway map.
 
-- [x] "Start", revealed by hovering a `ready` ticket, opens the app's dialog confirming the
-      folder, then a new session in the same folder, without a worktree, its prompt filled
-      in with `/wayfinder <map> <ticket>` and not sent.
+The app takes the prompt of a link as plain text: `/wayfinder …` sent in `q` reached the
+session as `／wayfinder …` (U+FF0F) and the skill was not run. So the command is copied and
+the link carries no prompt: pasted in the new session, it runs as a command (seen by Paul on
+2026-11-25, app 2.1.330, the transcript opening on `<command-name>/wayfinder</command-name>`).
+
+- [ ] "Start", revealed by hovering a `ready` ticket, says `Command copied: paste it in the
+      new session, then press Enter`, opens the app's dialog confirming the folder, then a
+      new session in the same folder, without a worktree, its prompt empty.
+- [ ] Pasted there and sent, `/wayfinder <map> <ticket>` runs as the command: the skill
+      loads, with the accents and quotes of a map path intact.
 - [x] The row reads `starting…` in place of `HITL` / `AFK` right after the press; once the
       new session claims the ticket, the row turns `in progress` with the claimant, within
       5 s on a local map.
-- [ ] "Next" opens a session prefilled with `/wayfinder <map>`; `starting…` shows at its
-      right until a ticket of the map is newly claimed.
-- [ ] Pressed again while `starting…` (dialog refused, prompt never sent), "Start" opens the
-      link again: there is no cancelling.
+- [ ] "Next" copies `/wayfinder <map>` and opens a session with an empty prompt;
+      `starting…` shows at its right until a ticket of the map is newly claimed.
+- [ ] Pressed again while `starting…` (dialog refused, command never pasted), "Start" copies
+      and opens the link again: there is no cancelling.
 - [ ] Left unclaimed for 5 minutes, the row reads `not claimed after 5 min` in red and
       "Start" is still offered; "Refresh" clears the message.
 
-Seen by Paul on 2026-11-25 (local map, a throwaway one): the two checked lines. A session
+Seen by Paul on 2026-11-25 (local map, a throwaway one), before the command was copied
+instead of sent in the link: the session opening in the same folder without a worktree, and
+`starting…` giving way to the claim. A session
 already open kept the earlier version of the mod, hot reload notwithstanding; a new session
 ran the new one.
 

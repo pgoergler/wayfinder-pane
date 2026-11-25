@@ -8,7 +8,8 @@ GitHub Issues. It never writes to the tracker.
 Status: the pane shows a map. It opens by itself in a repository that has one, and on
 `/wayfinder-pane` anywhere. It reads the tracker again by itself (a timer, the end of a turn,
 a surface that attaches) and on "Refresh"; a read that fails keeps the last map, marked stale.
-"Next" and "Start" open a new session by a `claude://code/new` link and wait for the claim.
+"Next" and "Start" copy the `/wayfinder` command, open a new session by a `claude://code/new`
+link for it to be pasted in, and wait for the claim.
 A convention error is counted on its row and unfolds; a tracker that cannot be read says why
 and what to do; "Fix" opens a session asked to mend a local map.
 

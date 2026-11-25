@@ -37,6 +37,8 @@ export interface Repository {
   links: string[]
   /** Every text handed to `pbcopy`, in order. */
   copied: string[]
+  /** The environment each `pbcopy` was run with, in order. */
+  copyEnvs: unknown[]
 }
 
 /** Where the clock of a test starts: 2026-11-25, 14:02:11 on the machine. */
@@ -81,6 +83,7 @@ export const repository = (
   const logs: string[] = []
   const links: string[] = []
   const copied: string[] = []
+  const copyEnvs: unknown[] = []
   const clock = mock.clock(on, { now: START })
   const surface = { isAttached: true }
   let isOpen = false
@@ -134,7 +137,7 @@ export const repository = (
     (e.argv[0] === 'open'
       ? (links.push(String(e.argv[1])), open())
       : e.argv[0] === 'pbcopy'
-        ? (copied.push(String(e.init?.stdin)), copy())
+        ? (copied.push(String(e.init?.stdin)), copyEnvs.push(e.init?.env), copy())
         : (e.argv[0] === 'gh' && gh !== undefined ? gh : git).run(e.argv, e.init)
     ).then(
       result => ({ value: { ...result, isStdoutTruncated: false, isStderrTruncated: false } }),
@@ -149,7 +152,7 @@ export const repository = (
     return { value: undefined }
   })
 
-  return { fs, opened, toasts, store, clock, surface, logs, links, copied }
+  return { fs, opened, toasts, store, clock, surface, logs, links, copied, copyEnvs }
 }
 
 export const startSession = ($: Engine) =>

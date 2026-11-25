@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
-import { copyCommand } from './pane/copying'
+import { copyCommand, type CopyIo } from './pane/copying'
 import { drawPane, type PaneActions } from './pane/drawing'
 import { fix } from './pane/fixing'
 import { launch, withoutFailed, type LaunchIo } from './pane/launching'
@@ -216,12 +216,18 @@ export const register: Register = on => {
       open: () => $.ui.open({ id: PANE, title: TITLE }),
       report: message => $.ui.log(message),
     }
+    // Without a UTF-8 locale `pbcopy` reads its input as MacRoman: accents break.
+    const clipboard: CopyIo = {
+      pipe: text => $.process.run(['pbcopy'], { stdin: text, env: { LC_CTYPE: 'UTF-8' } }),
+      say: message => $.ui.toast(message),
+    }
     const launching: LaunchIo = {
       root: io.root,
       run: io.run,
       now: io.now,
       keep: io.keep,
       warn: message => $.ui.toast(message),
+      clipboard,
     }
     const act: PaneActions = {
       // "Refresh" also clears the message of a launch that failed.
@@ -236,14 +242,7 @@ export const register: Register = on => {
       next: (tracker, map) => launch(launching, tracker, map),
       start: (tracker, map, ticket) => launch(launching, tracker, map, ticket),
       fix: map => fix(launching, map),
-      copy: command =>
-        copyCommand(
-          {
-            pipe: text => $.process.run(['pbcopy'], { stdin: text }),
-            say: message => $.ui.toast(message),
-          },
-          command,
-        ),
+      copy: command => copyCommand(clipboard, command),
     }
 
     return drawPane($.ui.resolve(e), act, await read($, viewAtom), await read($, unfoldedAtom), {

@@ -1,5 +1,6 @@
 import type { Ticket, WayfinderMap } from '../domain/model'
 import type { RunProcess } from '../local-markdown/tracker'
+import { copyCommand, type CopyIo } from './copying'
 import type { Launch, Launches, TrackerKind } from './view'
 
 /** How long a launch may go unclaimed before the pane calls it failed. */
@@ -15,6 +16,8 @@ export interface LaunchIo {
   keep(change: (launches: Launches) => Launches): Promise<unknown>
   /** Says a launch did not even leave: nothing in the pane can. */
   warn(message: string): unknown
+  /** Where the command of a launch is copied, for the person to paste. */
+  clipboard: CopyIo
 }
 
 /** What a launch is filed under: one per ticket, and one "Next" per map. */
@@ -22,15 +25,23 @@ export const launchKey = (map: WayfinderMap, ticket?: Ticket): string =>
   ticket === undefined ? `next:${map.ref.id}` : `start:${map.ref.id}:${ticket.id}`
 
 /**
- * The command the new session runs. A local map and its ticket are named by
- * their paths from the folder of the session, GitHub ones by their URLs.
+ * The command the new session runs, once pasted there. A local map and its
+ * ticket are named by their paths from the folder of the session, GitHub ones
+ * by their URLs.
  */
 export const launchCommand = (tracker: TrackerKind, map: WayfinderMap, ticket?: Ticket): string =>
   ['/wayfinder', tracker === 'github' ? map.ref.location : map.ref.id, ...(ticket ? [ticket.id] : [])].join(' ')
 
-/** The link that opens a session of the app in `root`, its prompt filled in. */
-export const launchLink = (root: string, command: string): string =>
-  `claude://code/new?q=${encodeURIComponent(command)}&folder=${encodeURIComponent(root)}`
+/**
+ * The link that opens a session of the app in `root`, its prompt filled in
+ * with `prompt` or left empty. The app takes a prompt as plain text: a slash
+ * command in it is not run as one, so a command is never sent this way.
+ */
+export const launchLink = (root: string, prompt?: string): string =>
+  `claude://code/new?${prompt === undefined ? '' : `q=${encodeURIComponent(prompt)}&`}folder=${encodeURIComponent(root)}`
+
+/** What the person is told once the command of a launch is on the clipboard. */
+export const PASTE_HINT = 'Command copied: paste it in the new session, then press Enter'
 
 const isUnclaimed = (ticket: Ticket): boolean =>
   ticket.errors.length === 0 && ticket.open && ticket.claimant === null
@@ -77,9 +88,11 @@ export const openLink = async (io: LaunchIo, link: string): Promise<boolean> => 
 }
 
 /**
- * Opens a new session on the map ("Next") or on one of its tickets ("Start")
- * and starts waiting for the claim. Pressed again while waiting, it opens the
- * link again and the delay starts over: there is no cancelling.
+ * Copies the command of the map ("Next") or of one of its tickets ("Start"),
+ * opens a new session with an empty prompt for the person to paste it in, and
+ * starts waiting for the claim. A command that was not copied opens nothing.
+ * Pressed again while waiting, it copies and opens again and the delay starts
+ * over: there is no cancelling.
  */
 export const launch = async (
   io: LaunchIo,
@@ -87,7 +100,8 @@ export const launch = async (
   map: WayfinderMap,
   ticket?: Ticket,
 ): Promise<void> => {
-  if (!(await openLink(io, launchLink(await io.root(), launchCommand(tracker, map, ticket))))) return
+  if (!(await copyCommand(io.clipboard, launchCommand(tracker, map, ticket), PASTE_HINT))) return
+  if (!(await openLink(io, launchLink(await io.root())))) return
 
   const at = await io.now()
   const waiting = ticket === undefined ? map.tickets.filter(isUnclaimed).map(other => other.id) : [ticket.id]
