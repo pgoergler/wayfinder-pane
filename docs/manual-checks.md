@@ -85,30 +85,35 @@ ran the new one.
 Automated tests check the tree of each screen and the exact prompt of "Fix". Seen here: how
 it reads, and what the app does with the link. "Fix" is tried on a throwaway map.
 
-- [ ] A ticket in error: red triangle, no state, no "Start"; at its right `N error(s)` in red
+- [x] A ticket in error: red triangle, no state, no "Start"; at its right `N error(s)` in red
       and a chevron. The chevron unfolds the rules it breaks under the row, dimmed, one per
       line; the file is not repeated.
-- [ ] A map in error: a row `MAP.md` at the head of the tickets, `··` for a number, same
+- [x] A map in error: a row `MAP.md` at the head of the tickets, `··` for a number, same
       triangle, count and chevron; in the header a red badge `N errors` (map and tickets) at
       the left of the state of the map.
-- [ ] A blocker that cannot be read: the row reads `blocked by 02, 1 unreadable reference`,
+- [x] A blocker that cannot be read: the row reads `blocked by 02, 1 unreadable reference`,
       in full.
-- [ ] `docs/agents/issue-tracker.md` titled with an unknown tracker: centred screen, large
+- [x] `docs/agents/issue-tracker.md` titled with an unknown tracker: centred screen, large
       triangle, `Unknown tracker: <name>`, the two trackers read, a link that opens the
       document, "Refresh", `Read again when the document changes.`, no ring.
-- [ ] A tracker titled GitHub in a folder that is no GitHub repository: `Tracker unreachable`,
+- [x] A tracker titled GitHub in a folder that is no GitHub repository: `Tracker unreachable`,
       the exact message of `gh` in a code block, "Refresh", `Trying again every 30 s.`, the ring.
 - [ ] `gh` signed out (`gh auth logout`, then `gh auth login` to mend): `GitHub CLI is not
       signed in`, the message of `gh`, `gh auth login` and "Copy"; "Copy" puts the command on
       the clipboard and a toast reads `Command copied`.
 - [ ] `gh` not on the `PATH`, and a rate limit: never produced on a real machine so far.
-- [ ] "Fix" shows at the right of "Refresh" on a local map in error, on no other screen. It
+- [x] "Fix" shows at the right of "Refresh" on a local map in error, on no other screen. It
       opens the app's dialog confirming the folder, then a new session whose prompt names the
       map, lists each error (file, rule) and ends on the "Wayfinding operations" section,
       whole (the link is several kilobytes long).
 - [ ] After the press, a dimmed frame `fixing…` takes the place of "Fix"; once the session
       mended the map, badge, rows in error and `fixing…` go together, within 5 s.
 - [ ] Nothing mended after 5 minutes: "Fix" is offered again.
+
+Seen by Paul on 2026-11-25, in three throwaway folders: the six checked lines ("the 3 are
+ok", "Fix pressed, it is ok"). Not reported in detail: `fixing…` and its end. A link whose
+prompt starts with a command of the mod (`/wayfinder-pane`) was prefilled by the app with a
+space after the slash; the links of the mod were not seen to do so.
 
 ## GitHub
 
