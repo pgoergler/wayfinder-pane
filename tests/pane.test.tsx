@@ -99,7 +99,7 @@ describe('opening the pane', () => {
 
     expect(opened).toEqual(OPENED)
     expect(await ui.find({ type: 'Text', text: 'Unknown tracker: GitLab' })).toBeDefined()
-    expect(await ui.find({ type: 'Markdown' })).toBeUndefined()
+    expect(await ui.find({ type: 'Select' })).toBeUndefined()
     await ui.unmount()
   })
 
@@ -112,8 +112,10 @@ describe('opening the pane', () => {
     const ui = await $.ui.mount(PANE)
 
     expect(opened).toEqual(OPENED)
-    expect(await ui.find({ type: 'Text', text: 'Tracker failure: unreachable' })).toBeDefined()
-    expect(await ui.find({ type: 'Text', text: 'fatal: detected dubious ownership' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: 'Tracker unreachable' })).toBeDefined()
+    expect((await ui.find({ type: 'Markdown' }))?.props.text).toBe(
+      '```\nfatal: detected dubious ownership\n```',
+    )
     await ui.unmount()
   })
 })
@@ -267,18 +269,6 @@ describe('the header of a map', () => {
       '[Nouveau](.scratch/done/issues/02-nouveau.md)',
     ])
     expect(await alts(ui)).toContain('map state: ready')
-    await ui.unmount()
-  })
-
-  test('an error the map itself carries is written under the header', async ($, on) => {
-    repository(on, {
-      ...CONTRACT_TREE,
-      [CONTRACT_MAP]: '# Carte — sonde\n\nLabel: `wayfinder:map`\n\n## Not yet specified\n',
-    })
-    await startSession($)
-    const ui = await $.ui.mount(PANE)
-
-    expect((await ui.find({ type: 'Text', text: `${CONTRACT_MAP}:` }))?.props.color).toBe('error')
     await ui.unmount()
   })
 })

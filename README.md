@@ -8,7 +8,9 @@ GitHub Issues. It never writes to the tracker.
 Status: the pane shows a map. It opens by itself in a repository that has one, and on
 `/wayfinder-pane` anywhere. It reads the tracker again by itself (a timer, the end of a turn,
 a surface that attaches) and on "Refresh"; a read that fails keeps the last map, marked stale.
-Not built yet: what "Next" and "Start" launch, the display of errors and "Fix".
+"Next" and "Start" open a new session by a `claude://code/new` link and wait for the claim.
+A convention error is counted on its row and unfolds; a tracker that cannot be read says why
+and what to do; "Fix" opens a session asked to mend a local map.
 
 ## Layout
 
@@ -20,7 +22,8 @@ The plugin is the repository root; there is no build step.
 - `hooks/domain/` — the model, the tracker port and the rules, as pure functions.
 - `hooks/local-markdown/`, `hooks/github/` — the two adapters of the port.
 - `hooks/pane/` — what the pane reads (`loading.ts`, `reading.ts`, `documents.ts`) and
-  draws (`drawing.tsx`, `graphics.ts`, `wording.ts`).
+  draws (`drawing.tsx`, `graphics.ts`, `wording.ts`), and its gestures (`launching.ts`,
+  `fixing.ts`, `copying.ts`).
 - `types/index.d.ts` — the `$.state` contract, self-contained; `hooks/pane/view.ts` checks
   it against the domain model.
 - `tests/*.test.ts(x)` — run by `claude plugin test`.

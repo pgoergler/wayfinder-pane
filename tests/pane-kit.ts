@@ -35,6 +35,8 @@ export interface Repository {
   logs: string[]
   /** Every link handed to `open`, in order. */
   links: string[]
+  /** Every text handed to `pbcopy`, in order. */
+  copied: string[]
 }
 
 /** Where the clock of a test starts: 2026-11-25, 14:02:11 on the machine. */
@@ -47,6 +49,8 @@ interface World {
   stored?: Record<string, unknown>
   /** What `open` answers; it opens the link (exit 0) unless given. */
   open?: () => Promise<{ exitCode: number; stdout: string; stderr: string }>
+  /** What `pbcopy` answers; it copies (exit 0) unless given. */
+  copy?: () => Promise<{ exitCode: number; stdout: string; stderr: string }>
 }
 
 const answered = <T>(reading: Promise<T>): Promise<{ value: T } | { deny: string }> =>
@@ -68,6 +72,7 @@ export const repository = (
     gh,
     stored = {},
     open = async () => ({ exitCode: 0, stdout: '', stderr: '' }),
+    copy = async () => ({ exitCode: 0, stdout: '', stderr: '' }),
   }: World = {},
 ): Repository => {
   const fs = fakeFs(tree)
@@ -75,6 +80,7 @@ export const repository = (
   const toasts: string[] = []
   const logs: string[] = []
   const links: string[] = []
+  const copied: string[] = []
   const clock = mock.clock(on, { now: START })
   const surface = { isAttached: true }
   let isOpen = false
@@ -127,7 +133,9 @@ export const repository = (
   on('process.run', (_, e) =>
     (e.argv[0] === 'open'
       ? (links.push(String(e.argv[1])), open())
-      : (e.argv[0] === 'gh' && gh !== undefined ? gh : git).run(e.argv, e.init)
+      : e.argv[0] === 'pbcopy'
+        ? (copied.push(String(e.init?.stdin)), copy())
+        : (e.argv[0] === 'gh' && gh !== undefined ? gh : git).run(e.argv, e.init)
     ).then(
       result => ({ value: { ...result, isStdoutTruncated: false, isStderrTruncated: false } }),
       (error: Error) => ({ deny: error.message }),
@@ -141,7 +149,7 @@ export const repository = (
     return { value: undefined }
   })
 
-  return { fs, opened, toasts, store, clock, surface, logs, links }
+  return { fs, opened, toasts, store, clock, surface, logs, links, copied }
 }
 
 export const startSession = ($: Engine) =>

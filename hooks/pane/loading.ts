@@ -7,11 +7,10 @@ import {
   type RunProcess,
 } from '../local-markdown/tracker'
 import { listDocuments } from './documents'
+import { conventionErrors, withoutFix } from './fixing'
 import { pollView, readView } from './reading'
 import { periodOf, type LastReads } from './rhythm'
-import type { PaneView, Pulse, TrackerKind } from './view'
-
-export const TRACKER_DOCUMENT = 'docs/agents/issue-tracker.md'
+import { TRACKER_DOCUMENT, type Launches, type PaneView, type Pulse, type TrackerKind } from './view'
 
 /**
  * What loading the view asks of the engine. A hook builds it from its own `$`,
@@ -32,6 +31,8 @@ export interface PaneIo {
   show(view: PaneView): Promise<unknown>
   /** Tells the loader a read just ended. */
   beat(pulse: Pulse): Promise<unknown>
+  /** Rewrites the sessions the pane opened and waits on. */
+  keep(change: (launches: Launches) => Launches): Promise<unknown>
 }
 
 /** The tracker of a repository, kept between reads for the cache it holds. */
@@ -111,7 +112,7 @@ export interface LoadOptions {
  * shown as such: no adapter is tried in its place.
  *
  * A read that fails once a map was read keeps that map on show, marked stale
- * with the failure.
+ * with the failure. A map read without a convention error stops "Fix" waiting.
  */
 export const load = async (
   paneIo: PaneIo,
@@ -163,6 +164,11 @@ export const load = async (
   if (view.kind === 'failure' && shown.kind === 'map') view = { ...shown, stale: view.failure }
 
   await paneIo.show(view)
+  // A read that finds no breach left ends the wait of "Fix", whatever its delay.
+  if (view.kind === 'map' && view.stale === null && conventionErrors(view.map).length === 0) {
+    const { map } = view
+    await paneIo.keep(launches => withoutFix(launches, map))
+  }
   await paneIo.beat({ at: clock, periodMs: periodOf(view, trackerKind(), clock) })
 
   return view

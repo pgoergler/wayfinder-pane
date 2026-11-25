@@ -1,6 +1,6 @@
 import type { Elements, RenderChildren } from 'claude-code'
 import { mapStatus, summarizeMap } from '../domain/map-status'
-import type { Ticket, WayfinderMap } from '../domain/model'
+import type { ConventionError, Ticket, TrackerFailure, WayfinderMap } from '../domain/model'
 import { ticketState } from '../domain/ticket-state'
 import {
   BADGE_HEIGHT,
@@ -16,16 +16,25 @@ import {
   segmentBar,
   tint,
 } from './graphics'
+import { conventionErrors, fixKey, isFixable, isFixing } from './fixing'
 import { launchKey, launchStatus } from './launching'
 import { resumesAt } from './rhythm'
-import type { Launches, MapDocument, PaneView, Pulse, TrackerKind } from './view'
+import { TRACKER_DOCUMENT, type Launches, type MapDocument, type PaneView, type Pulse, type TrackerKind } from './view'
 import {
+  FAILURE_ADVICE,
   FAILURE_TITLES,
+  UNKNOWN_TRACKER_RETRY,
+  UNKNOWN_TRACKER_WHY,
   clockTime,
+  codeBlock,
+  countsUnreadable,
+  errorCount,
+  fileName,
   fromRoot,
   itemCount,
   markdownLink,
   resumption,
+  retryCadence,
   rowHint,
   shortened,
   ticketNumber,
@@ -39,12 +48,21 @@ export interface PaneActions {
   toggle(section: string): unknown
   next(tracker: TrackerKind, map: WayfinderMap): unknown
   start(tracker: TrackerKind, map: WayfinderMap, ticket: Ticket): unknown
+  /** Opens a session asked to mend the convention errors of `map`. */
+  fix(map: WayfinderMap): unknown
+  /** Copies a command the pane proposes. */
+  copy(command: string): unknown
 }
 
 export type Section = keyof typeof SECTION_COLORS
 
 export const sectionKey = (map: WayfinderMap, section: Section): string =>
   `${map.ref.id}:${section}`
+
+/** What the errors of a file unfold under: `file` is the map or one of its tickets. */
+export const errorsKey = (file: string): string => `errors:${file}`
+
+const ERROR_RED = '#d9534f'
 
 const HOVER_GREY = 'rgba(128, 128, 128, 0.2)'
 /** How much sooner than the title the hint of a row narrows, and to what width at least. */
@@ -90,40 +108,45 @@ const drawIdle = ({ Box, Text }: Desktop, label: string) => (
 )
 
 /**
- * "Refresh", then what the timer does: the ring that fills until its next
- * read, or the time a rate limit lifts, during which "Refresh" is idle.
+ * "Refresh", and what the timer does: `rhythm` is the ring that fills until
+ * its next read, or the time a rate limit lifts, during which "Refresh" is
+ * idle. `mood` says the rhythm in words; a screen the timer has no period to
+ * show for draws no ring.
  */
-const drawRefresh = (
+const refreshParts = (
   ui: Desktop,
   act: PaneActions,
   view: PaneView,
   { pulse, now }: Reads,
   mood: string,
+  hasRing = true,
 ) => {
   const { Box, Text, Button, Svg } = ui
   const resetAt = resumesAt(view)
 
   if (resetAt !== null && now < resetAt) {
-    return (
-      <Box flexDirection="row" alignItems="center" gap={1}>
-        {drawIdle(ui, 'Refresh')}
+    return {
+      button: drawIdle(ui, 'Refresh'),
+      rhythm: (
         <Text dimColor size="caption">
           {resumption(resetAt, now)}
         </Text>
-      </Box>
-    )
+      ),
+    }
   }
 
-  return (
-    <Box flexDirection="row" alignItems="center" gap={1}>
+  return {
+    button: (
       <Button key="refresh" onPress={() => act.refresh()}>
         Refresh
       </Button>
-      {pulse.periodMs !== null && pulse.periodMs > 0 && (
-        <Box flexDirection="row" alignItems="center" gap={1}>
-          <Text dimColor size="caption">
-            {mood}
-          </Text>
+    ),
+    rhythm: pulse.periodMs !== null && pulse.periodMs > 0 && (
+      <Box flexDirection="row" alignItems="center" gap={1}>
+        <Text dimColor size="caption">
+          {mood}
+        </Text>
+        {hasRing && (
           <Svg
             source={ring(pulse.periodMs, pulse.at)}
             alt="time to the next read"
@@ -131,8 +154,27 @@ const drawRefresh = (
             height={RING_SIZE}
             isInteractive
           />
-        </Box>
-      )}
+        )}
+      </Box>
+    ),
+  }
+}
+
+const drawRefresh = (
+  ui: Desktop,
+  act: PaneActions,
+  view: PaneView,
+  reads: Reads,
+  mood: string,
+  hasRing = true,
+) => {
+  const { Box } = ui
+  const { button, rhythm } = refreshParts(ui, act, view, reads, mood, hasRing)
+
+  return (
+    <Box flexDirection="row" alignItems="center" gap={1}>
+      {button}
+      {rhythm}
     </Box>
   )
 }
@@ -143,13 +185,13 @@ const drawNotice = (
   act: PaneActions,
   view: PaneView,
   reads: Reads,
-  notice: { icon: 'ready' | 'error'; title: string; lines: string[]; command?: string },
+  notice: { title: string; lines: string[]; command?: string },
 ) => {
   const { Box, Text, Svg } = ui
 
   return (
   <Box flexDirection="column" alignItems="center" gap={1} paddingX={1} paddingY={2}>
-    <Svg source={dot(notice.icon, 28)} alt={notice.title} width={28} height={28} />
+    <Svg source={dot('ready', 28)} alt={notice.title} width={28} height={28} />
     <Text size="heading" weight="semibold">
       {notice.title}
     </Text>
@@ -161,8 +203,84 @@ const drawNotice = (
         Chart one with <Text mono>{notice.command}</Text>
       </Text>
     )}
-    {drawRefresh(ui, act, view, reads, notice.icon === 'error' ? 'retrying' : 'watching')}
+    {drawRefresh(ui, act, view, reads, 'watching')}
   </Box>
+  )
+}
+
+/**
+ * A screen that holds no map because the tracker could not be read: what
+ * happened, what it means, the exact message, what to do, then when it is
+ * tried again. Never a "Fix": no session mends an access.
+ */
+const drawFailure = (
+  ui: Desktop,
+  act: PaneActions,
+  view: PaneView,
+  reads: Reads,
+  failure: {
+    title: string
+    why: string
+    /** The exact message of the tracker. */
+    message?: string
+    /** A document of the repository that holds the cause. */
+    document?: string
+    act?: string
+    command?: string
+    retry: string
+    hasRing: boolean
+  },
+) => {
+  const { Box, Text, Button, Svg, Markdown } = ui
+  const { command } = failure
+
+  return (
+    <Box flexDirection="column" alignItems="center" gap={1} paddingX={1} paddingY={2}>
+      <Svg source={dot('error', 28)} alt={failure.title} width={28} height={28} />
+      <Text size="heading" weight="semibold">
+        {failure.title}
+      </Text>
+      <Text dimColor>{failure.why}</Text>
+      {failure.message !== undefined && <Markdown text={codeBlock(failure.message)} />}
+      {failure.document !== undefined && (
+        <Markdown text={markdownLink(failure.document, failure.document)} />
+      )}
+      {failure.act !== undefined && <Text>{failure.act}</Text>}
+      {command !== undefined && (
+        <Box flexDirection="row" alignItems="center" gap={1}>
+          <Text mono weight="semibold">
+            {command}
+          </Text>
+          <Button key="copy" onPress={() => act.copy(command)}>
+            Copy
+          </Button>
+        </Box>
+      )}
+      {drawRefresh(ui, act, view, reads, failure.retry, failure.hasRing)}
+    </Box>
+  )
+}
+
+const adviceOn = (failure: TrackerFailure, periodMs: number | null) => ({
+  title: FAILURE_TITLES[failure.kind],
+  ...FAILURE_ADVICE[failure.kind],
+  message: failure.message,
+  retry: retryCadence(failure.kind, periodMs),
+  hasRing: true,
+})
+
+/** "Fix", or the wait for the session it opened: a native `Button` cannot be disabled. */
+const drawFix = (ui: Desktop, act: PaneActions, view: MapView, reads: Reads) => {
+  const { Button } = ui
+  const { map } = view
+
+  if (view.stale !== null || !isFixable(view.tracker, map)) return null
+  if (isFixing(reads.launches[fixKey(map)], reads.now)) return drawIdle(ui, 'fixing…')
+
+  return (
+    <Button key="fix" onPress={() => act.fix(map)}>
+      Fix
+    </Button>
   )
 }
 
@@ -172,6 +290,9 @@ const drawHeader = (ui: Desktop, act: PaneActions, view: MapView, reads: Reads) 
   const summary = summarizeMap(map)
   const status = mapStatus(summary)
   const done = map.tickets.length - summary.open
+  const errors = conventionErrors(map).length
+  const errorsLabel = errorCount(errors)
+  const refresh = refreshParts(ui, act, view, reads, stale === null ? 'live' : 'retrying')
 
   return (
     <Box flexDirection="column" gap={1} paddingX={1}>
@@ -187,7 +308,15 @@ const drawHeader = (ui: Desktop, act: PaneActions, view: MapView, reads: Reads) 
             onSelect={value => void act.select(value)}
           />
         </Box>
-        <Box flexShrink={0}>
+        <Box flexShrink={0} flexDirection="row" alignItems="center" gap={1}>
+          {errors > 0 && (
+            <Svg
+              source={badge(errorsLabel, ERROR_RED)}
+              alt={`${errors} convention ${errors === 1 ? 'error' : 'errors'}`}
+              width={badgeWidth(errorsLabel)}
+              height={BADGE_HEIGHT}
+            />
+          )}
           <Svg
             source={badge(status)}
             alt={`map state: ${status}`}
@@ -221,7 +350,9 @@ const drawHeader = (ui: Desktop, act: PaneActions, view: MapView, reads: Reads) 
           // A stale map launches nothing: what it calls ready may not be.
           drawIdle(ui, 'Next')
         )}
-        {drawRefresh(ui, act, view, reads, stale === null ? 'live' : 'retrying')}
+        {refresh.button}
+        {drawFix(ui, act, view, reads)}
+        {refresh.rhythm}
       </Box>
       {stale !== null && (
         <Box key="stale" flexDirection="column" borderStyle="round" borderColor="error" paddingX={1}>
@@ -234,16 +365,90 @@ const drawHeader = (ui: Desktop, act: PaneActions, view: MapView, reads: Reads) 
           </Text>
         </Box>
       )}
-      {map.errors.map(error => (
-        <Text color="error" size="caption">
-          {error.file}: {error.rule}
-        </Text>
-      ))}
     </Box>
   )
 }
 
-const drawTickets = (ui: Desktop, act: PaneActions, view: MapView, reads: Reads) => {
+/** What a row in error says at its right: its count, and the chevron that unfolds its rules. */
+const drawErrorCount = (
+  { Box, Text, Button }: Desktop,
+  act: PaneActions,
+  file: string,
+  errors: readonly ConventionError[],
+  isUnfolded: boolean,
+) => (
+  <Box flexShrink={0} flexDirection="row" alignItems="center" gap={1}>
+    <Text color="error" size="caption">
+      {errorCount(errors.length)}
+    </Text>
+    <Button key={`errors-${file}`} plain onPress={() => act.toggle(errorsKey(file))}>
+      <Text color="error">{isUnfolded ? '▾' : '▸'}</Text>
+    </Button>
+  </Box>
+)
+
+/** The rules a file breaks, under its row: the file is the link of the row. */
+const drawRules = ({ Box, Markdown }: Desktop, errors: readonly ConventionError[]) => (
+  <Box flexDirection="column" paddingLeft={6} paddingRight={1}>
+    {errors.map(error => (
+      <Markdown text={error.rule} dimColor />
+    ))}
+  </Box>
+)
+
+/** The errors the map itself carries: a row at the head of its tickets. */
+const drawMapRow = (
+  ui: Desktop,
+  act: PaneActions,
+  view: MapView,
+  unfolded: Readonly<Record<string, boolean>>,
+) => {
+  const { Box, Text, Svg, Markdown } = ui
+  const { map } = view
+  const isLocal = view.tracker === 'local-markdown'
+  const isUnfolded = unfolded[errorsKey(map.ref.id)] === true
+
+  return (
+    <Box flexDirection="column">
+      <Box
+        key="row-map"
+        flexDirection="row"
+        alignItems="center"
+        gap={1}
+        paddingX={1}
+        hover={{ backgroundColor: HOVER_GREY }}
+      >
+        <Box flexShrink={0}>
+          <Svg source={dot('error')} alt="error" width={DOT_SIZE} height={DOT_SIZE} />
+        </Box>
+        <Box flexShrink={0}>
+          <Text dimColor mono size="footnote">
+            ··
+          </Text>
+        </Box>
+        <Box flexGrow={1} flexShrink={1} minWidth={0}>
+          <Markdown
+            text={
+              isLocal
+                ? markdownLink(fileName(map.ref.id), map.ref.id)
+                : markdownLink(map.ref.title, map.ref.location)
+            }
+          />
+        </Box>
+        {drawErrorCount(ui, act, map.ref.id, map.errors, isUnfolded)}
+      </Box>
+      {isUnfolded && drawRules(ui, map.errors)}
+    </Box>
+  )
+}
+
+const drawTickets = (
+  ui: Desktop,
+  act: PaneActions,
+  view: MapView,
+  reads: Reads,
+  unfolded: Readonly<Record<string, boolean>>,
+) => {
   const { Box, Text, Button, Svg, Markdown } = ui
   const { map } = view
   const byNumber = [...map.tickets].sort((a, b) => a.number - b.number)
@@ -255,26 +460,24 @@ const drawTickets = (ui: Desktop, act: PaneActions, view: MapView, reads: Reads)
           TICKETS
         </Text>
       </Box>
+      {map.errors.length > 0 && drawMapRow(ui, act, view, unfolded)}
       {byNumber.map(ticket => {
         const state = ticketState(ticket, map)
         const pastille = state?.kind ?? 'error'
-        const explained = shortened(rowHint(ticket, state))
+        const written = rowHint(ticket, state)
+        const explained = countsUnreadable(state) ? written : shortened(written)
+        const isUnfolded = state === null && unfolded[errorsKey(ticket.id)] === true
         const launched =
           state?.kind === 'ready' && view.stale === null
             ? launchStatus(reads.launches[launchKey(map, ticket)], map, reads.now)
             : null
         const hint = drawLaunch(ui, launched) ?? (
-          <Text
-            dimColor={state !== null}
-            color={state === null ? 'error' : undefined}
-            size="caption"
-            wrap="truncate-end"
-          >
+          <Text dimColor size="caption" wrap="truncate-end">
             {explained}
           </Text>
         )
 
-        return (
+        const row = (
           <Box
             key={`row-${ticket.id}`}
             flexDirection="row"
@@ -294,7 +497,9 @@ const drawTickets = (ui: Desktop, act: PaneActions, view: MapView, reads: Reads)
             <Box flexGrow={1} flexShrink={1} minWidth={0}>
               <Markdown text={markdownLink(ticket.title, ticket.id)} dimColor={state?.kind === 'done'} />
             </Box>
-            {state?.kind === 'ready' && view.stale === null ? (
+            {state === null ? (
+              drawErrorCount(ui, act, ticket.id, ticket.errors, isUnfolded)
+            ) : state.kind === 'ready' && view.stale === null ? (
               // A hover can only reveal: the place of "Start" is kept, and it
               // lands there in absolute, so nothing around it moves. The kept place
               // stretches to the height of the hint and centres "Start" on it: a box
@@ -330,6 +535,15 @@ const drawTickets = (ui: Desktop, act: PaneActions, view: MapView, reads: Reads)
               </Box>
             )}
           </Box>
+        )
+
+        return state === null ? (
+          <Box flexDirection="column">
+            {row}
+            {isUnfolded && drawRules(ui, ticket.errors)}
+          </Box>
+        ) : (
+          row
         )
       })}
     </Box>
@@ -429,34 +643,30 @@ export const drawPane = (
   switch (view.kind) {
     case 'unread':
       return drawNotice(ui, act, view, reads, {
-        icon: 'ready',
         title: 'Maps not read yet',
         lines: ['The tracker of this repository was not read in this session.'],
       })
     case 'no-map':
       return drawNotice(ui, act, view, reads, {
-        icon: 'ready',
         title: 'No map',
         lines: ['This repository has no wayfinder map yet.'],
         command: '/wayfinder <your idea>',
       })
     case 'unrecognized':
-      return drawNotice(ui, act, view, reads, {
-        icon: 'error',
+      return drawFailure(ui, act, view, reads, {
         title: `Unknown tracker: ${view.declared ?? 'none declared'}`,
-        lines: ['docs/agents/issue-tracker.md declares a tracker this pane cannot read.'],
+        why: UNKNOWN_TRACKER_WHY,
+        document: TRACKER_DOCUMENT,
+        retry: UNKNOWN_TRACKER_RETRY,
+        hasRing: false,
       })
     case 'failure':
-      return drawNotice(ui, act, view, reads, {
-        icon: 'error',
-        title: `Tracker failure: ${view.failure.kind}`,
-        lines: [view.failure.message],
-      })
+      return drawFailure(ui, act, view, reads, adviceOn(view.failure, reads.pulse.periodMs))
     case 'map':
       return (
         <Box flexDirection="column" gap={1} paddingX={1}>
           {drawHeader(ui, act, view, reads)}
-          {drawTickets(ui, act, view, reads)}
+          {drawTickets(ui, act, view, reads, unfolded)}
           {drawSections(ui, act, view, unfolded)}
         </Box>
       )

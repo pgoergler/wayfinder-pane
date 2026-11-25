@@ -1,7 +1,9 @@
 import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
+import { copyCommand } from './pane/copying'
 import { drawPane, type PaneActions } from './pane/drawing'
+import { fix } from './pane/fixing'
 import { launch, withoutFailed, type LaunchIo } from './pane/launching'
 import { load } from './pane/loading'
 import { onSessionEvent, onTick, refreshNow, type RefreshIo } from './pane/refreshing'
@@ -44,6 +46,7 @@ export const register: Register = on => {
       view: () => read($, viewAtom),
       show: view => update($, viewAtom, () => view),
       beat: pulse => update($, pulseAtom, () => pulse),
+      keep: change => update($, launchesAtom, change),
       isClosed: () => read($, isClosedAtom),
       seat: async () => {
         const pane = (await $.ui.panes()).find(open => open.id === PANE)
@@ -88,6 +91,7 @@ export const register: Register = on => {
       view: () => read($, viewAtom),
       show: view => update($, viewAtom, () => view),
       beat: pulse => update($, pulseAtom, () => pulse),
+      keep: change => update($, launchesAtom, change),
       isClosed: () => read($, isClosedAtom),
       seat: async () => {
         const pane = (await $.ui.panes()).find(open => open.id === PANE)
@@ -128,6 +132,7 @@ export const register: Register = on => {
       view: () => read($, viewAtom),
       show: view => update($, viewAtom, () => view),
       beat: pulse => update($, pulseAtom, () => pulse),
+      keep: change => update($, launchesAtom, change),
       isClosed: () => read($, isClosedAtom),
       seat: async () => {
         const pane = (await $.ui.panes()).find(open => open.id === PANE)
@@ -162,6 +167,7 @@ export const register: Register = on => {
       view: () => read($, viewAtom),
       show: view => update($, viewAtom, () => view),
       beat: pulse => update($, pulseAtom, () => pulse),
+      keep: change => update($, launchesAtom, change),
       isClosed: () => read($, isClosedAtom),
       seat: async () => {
         const pane = (await $.ui.panes()).find(open => open.id === PANE)
@@ -200,6 +206,7 @@ export const register: Register = on => {
       view: () => read($, viewAtom),
       show: view => update($, viewAtom, () => view),
       beat: pulse => update($, pulseAtom, () => pulse),
+      keep: change => update($, launchesAtom, change),
       isClosed: () => read($, isClosedAtom),
       seat: async () => {
         const pane = (await $.ui.panes()).find(open => open.id === PANE)
@@ -213,7 +220,7 @@ export const register: Register = on => {
       root: io.root,
       run: io.run,
       now: io.now,
-      keep: change => update($, launchesAtom, change),
+      keep: io.keep,
       warn: message => $.ui.toast(message),
     }
     const act: PaneActions = {
@@ -228,6 +235,15 @@ export const register: Register = on => {
         update($, unfoldedAtom, unfolded => ({ ...unfolded, [section]: !unfolded[section] })),
       next: (tracker, map) => launch(launching, tracker, map),
       start: (tracker, map, ticket) => launch(launching, tracker, map, ticket),
+      fix: map => fix(launching, map),
+      copy: command =>
+        copyCommand(
+          {
+            pipe: text => $.process.run(['pbcopy'], { stdin: text }),
+            say: message => $.ui.toast(message),
+          },
+          command,
+        ),
     }
 
     return drawPane($.ui.resolve(e), act, await read($, viewAtom), await read($, unfoldedAtom), {

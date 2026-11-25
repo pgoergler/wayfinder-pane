@@ -13,6 +13,9 @@ export type MapDocument =
 
 export type TrackerKind = 'local-markdown' | 'github'
 
+/** Where a repository names its tracker, from the folder of the session. */
+export const TRACKER_DOCUMENT = 'docs/agents/issue-tracker.md'
+
 /** What the pane draws: the last answer of the tracker, whatever it was. */
 export type PaneView =
   /** Nothing was read yet in this session. */

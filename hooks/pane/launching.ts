@@ -62,6 +62,20 @@ export const withoutFailed = (launches: Launches, now: number): Launches =>
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error)
 
+/** Opens a session link; says why when it did not open. Whether it did. */
+export const openLink = async (io: LaunchIo, link: string): Promise<boolean> => {
+  try {
+    const { exitCode, stderr } = await io.run(['open', link])
+    if (exitCode === 0) return true
+
+    io.warn(`Wayfinder: the session link did not open (open exited ${exitCode}): ${stderr.trim()}`)
+  } catch (error) {
+    io.warn(`Wayfinder: the session link did not open: ${messageOf(error)}`)
+  }
+
+  return false
+}
+
 /**
  * Opens a new session on the map ("Next") or on one of its tickets ("Start")
  * and starts waiting for the claim. Pressed again while waiting, it opens the
@@ -73,18 +87,7 @@ export const launch = async (
   map: WayfinderMap,
   ticket?: Ticket,
 ): Promise<void> => {
-  const link = launchLink(await io.root(), launchCommand(tracker, map, ticket))
-
-  try {
-    const { exitCode, stderr } = await io.run(['open', link])
-    if (exitCode !== 0) {
-      io.warn(`Wayfinder: the session link did not open (open exited ${exitCode}): ${stderr.trim()}`)
-      return
-    }
-  } catch (error) {
-    io.warn(`Wayfinder: the session link did not open: ${messageOf(error)}`)
-    return
-  }
+  if (!(await openLink(io, launchLink(await io.root(), launchCommand(tracker, map, ticket))))) return
 
   const at = await io.now()
   const waiting = ticket === undefined ? map.tickets.filter(isUnclaimed).map(other => other.id) : [ticket.id]

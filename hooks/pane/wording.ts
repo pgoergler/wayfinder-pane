@@ -34,6 +34,10 @@ export const rowHint = (ticket: Ticket, state: TicketState | null): string => {
   }
 }
 
+/** Whether a hint counts blockers that cannot be read: the count is its point, it is never cut. */
+export const countsUnreadable = (state: TicketState | null): boolean =>
+  state?.kind === 'blocked' && state.unreadable > 0
+
 /** The longest hint a row writes: the title of the ticket keeps the room. */
 export const HINT_LENGTH = 24
 
@@ -79,6 +83,53 @@ export const FAILURE_TITLES: Record<TrackerFailure['kind'], string> = {
   'rate-limited': 'GitHub rate limit reached',
   unreachable: 'Tracker unreachable',
 }
+
+/** What an access failure means, and what the person can do about it. */
+export interface FailureAdvice {
+  why: string
+  /** What to do, said before `command`. */
+  act?: string
+  /** A command to run in a terminal. */
+  command?: string
+}
+
+const READ_WITH_GH = 'This repository keeps its maps on GitHub; the pane reads them with gh.'
+
+export const FAILURE_ADVICE: Record<TrackerFailure['kind'], FailureAdvice> = {
+  'tool-missing': {
+    why: READ_WITH_GH,
+    act: 'Install it, sign in, then refresh:',
+    command: 'brew install gh && gh auth login',
+  },
+  'not-authenticated': {
+    why: READ_WITH_GH,
+    act: 'Sign in from a terminal, then refresh:',
+    command: 'gh auth login',
+  },
+  'rate-limited': { why: 'GitHub refuses further reads for now. Nothing to do but wait.' },
+  unreachable: { why: 'The tracker did not answer.' },
+}
+
+export const UNKNOWN_TRACKER_WHY =
+  'The tracker document declares a tracker this pane cannot read. It reads « Local Markdown » and « GitHub ».'
+export const UNKNOWN_TRACKER_RETRY = 'Read again when the document changes.'
+
+/** How often the timer tries a tracker that failed: `Trying again every 30 s.` */
+export const retryCadence = (kind: TrackerFailure['kind'], periodMs: number | null): string =>
+  periodMs === null || periodMs <= 0
+    ? ''
+    : `${kind === 'unreachable' ? 'Trying' : 'Checked'} again every ${Math.round(periodMs / 1000)} s.`
+
+/** A text as a Markdown code block, whatever backticks it holds. */
+export const codeBlock = (text: string): string => {
+  const longest = Math.max(0, ...[...text.matchAll(/`+/g)].map(run => run[0].length))
+  const fence = '`'.repeat(Math.max(3, longest + 1))
+
+  return `${fence}\n${text.replace(/\s+$/, '')}\n${fence}`
+}
+
+/** The last part of a path: the name of its file. */
+export const fileName = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
 
 const twoDigits = (value: number): string => String(value).padStart(2, '0')
 
