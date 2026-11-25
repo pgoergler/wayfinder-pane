@@ -184,21 +184,6 @@ describe('the tickets of a map', () => {
     await ui.unmount()
   })
 
-  test('"Next" and "Start" are drawn, and say they launch nothing yet', async ($, on) => {
-    const { toasts } = repository(on, READY_TREE)
-    await startSession($)
-    const ui = await $.ui.mount(PANE)
-
-    await ui.press({ key: 'next' })
-    await ui.press({ key: `start-${CONTRACT_ISSUES}/03-grilling-b.md` })
-
-    expect(toasts).toEqual([
-      'Wayfinder: "Next" is not wired yet.',
-      'Wayfinder: "Start" is not wired yet.',
-    ])
-    await ui.unmount()
-  })
-
   test('a ticket that breaks the convention has no state and no "Start"', async ($, on) => {
     repository(on, {
       ...READY_TREE,

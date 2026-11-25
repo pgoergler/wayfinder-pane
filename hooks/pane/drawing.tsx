@@ -16,8 +16,9 @@ import {
   segmentBar,
   tint,
 } from './graphics'
+import { launchKey, launchStatus } from './launching'
 import { resumesAt } from './rhythm'
-import type { MapDocument, PaneView, Pulse } from './view'
+import type { Launches, MapDocument, PaneView, Pulse, TrackerKind } from './view'
 import {
   FAILURE_TITLES,
   clockTime,
@@ -36,8 +37,8 @@ export interface PaneActions {
   select(mapId: string): unknown
   /** Folds or unfolds a section, named by `sectionKey`. */
   toggle(section: string): unknown
-  next(map: WayfinderMap): unknown
-  start(map: WayfinderMap, ticket: Ticket): unknown
+  next(tracker: TrackerKind, map: WayfinderMap): unknown
+  start(tracker: TrackerKind, map: WayfinderMap, ticket: Ticket): unknown
 }
 
 export type Section = keyof typeof SECTION_COLORS
@@ -62,7 +63,24 @@ type MapView = Extract<PaneView, { kind: 'map' }>
 export interface Reads {
   pulse: Pulse
   now: number
+  /** The sessions the pane opened and waits on. */
+  launches: Launches
 }
+
+const LAUNCH_WORDS = { starting: 'starting…', failed: 'not claimed after 5 min' } as const
+
+/** Where a launch stands, said next to its gesture; nothing once it is claimed. */
+const drawLaunch = ({ Text }: Desktop, status: 'starting' | 'failed' | null) =>
+  status === null ? null : (
+    <Text
+      key={`launch-${status}`}
+      size="caption"
+      dimColor={status === 'starting'}
+      color={status === 'failed' ? 'error' : undefined}
+    >
+      {LAUNCH_WORDS[status]}
+    </Text>
+  )
 
 /** A gesture that is not offered now: a native `Button` cannot be disabled. */
 const drawIdle = ({ Box, Text }: Desktop, label: string) => (
@@ -193,9 +211,12 @@ const drawHeader = (ui: Desktop, act: PaneActions, view: MapView, reads: Reads) 
       </Box>
       <Box flexDirection="row" alignItems="center" gap={1}>
         {stale === null ? (
-          <Button key="next" onPress={() => act.next(map)}>
-            Next
-          </Button>
+          <Box flexDirection="row" alignItems="center" gap={1}>
+            <Button key="next" onPress={() => act.next(view.tracker, map)}>
+              Next
+            </Button>
+            {drawLaunch(ui, launchStatus(reads.launches[launchKey(map)], map, reads.now))}
+          </Box>
         ) : (
           // A stale map launches nothing: what it calls ready may not be.
           drawIdle(ui, 'Next')
@@ -222,7 +243,8 @@ const drawHeader = (ui: Desktop, act: PaneActions, view: MapView, reads: Reads) 
   )
 }
 
-const drawTickets = ({ Box, Text, Button, Svg, Markdown }: Desktop, act: PaneActions, view: MapView) => {
+const drawTickets = (ui: Desktop, act: PaneActions, view: MapView, reads: Reads) => {
+  const { Box, Text, Button, Svg, Markdown } = ui
   const { map } = view
   const byNumber = [...map.tickets].sort((a, b) => a.number - b.number)
 
@@ -237,7 +259,11 @@ const drawTickets = ({ Box, Text, Button, Svg, Markdown }: Desktop, act: PaneAct
         const state = ticketState(ticket, map)
         const pastille = state?.kind ?? 'error'
         const explained = shortened(rowHint(ticket, state))
-        const hint = (
+        const launched =
+          state?.kind === 'ready' && view.stale === null
+            ? launchStatus(reads.launches[launchKey(map, ticket)], map, reads.now)
+            : null
+        const hint = drawLaunch(ui, launched) ?? (
           <Text
             dimColor={state !== null}
             color={state === null ? 'error' : undefined}
@@ -275,7 +301,7 @@ const drawTickets = ({ Box, Text, Button, Svg, Markdown }: Desktop, act: PaneAct
                 {hint}
                 <Box width={7} position="relative">
                   <Box position="absolute" right={0} top={0} display="none" hover={{ display: 'flex' }}>
-                    <Button key={`start-${ticket.id}`} onPress={() => act.start(map, ticket)}>
+                    <Button key={`start-${ticket.id}`} onPress={() => act.start(view.tracker, map, ticket)}>
                       Start
                     </Button>
                   </Box>
@@ -420,7 +446,7 @@ export const drawPane = (
       return (
         <Box flexDirection="column" gap={1} paddingX={1}>
           {drawHeader(ui, act, view, reads)}
-          {drawTickets(ui, act, view)}
+          {drawTickets(ui, act, view, reads)}
           {drawSections(ui, act, view, unfolded)}
         </Box>
       )

@@ -2,6 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
 import { drawPane, type PaneActions } from './pane/drawing'
+import { launch, withoutFailed, type LaunchIo } from './pane/launching'
 import { load } from './pane/loading'
 import { onSessionEvent, onTick, refreshNow, type RefreshIo } from './pane/refreshing'
 import { TICK_MS } from './pane/rhythm'
@@ -19,6 +20,7 @@ const pulseAtom = atom({ plugin: 'wayfinder-pane', key: 'pulse' } as const, {
   at: 0,
   periodMs: null,
 })
+const launchesAtom = atom({ plugin: 'wayfinder-pane', key: 'launches' } as const, {})
 const unfoldedAtom = atom({ plugin: 'wayfinder-pane', key: 'unfolded' } as const, {})
 const isClosedAtom = atom({ plugin: 'wayfinder-pane', key: 'isClosed' } as const, false)
 
@@ -207,18 +209,30 @@ export const register: Register = on => {
       open: () => $.ui.open({ id: PANE, title: TITLE }),
       report: message => $.ui.log(message),
     }
+    const launching: LaunchIo = {
+      root: io.root,
+      run: io.run,
+      now: io.now,
+      keep: change => update($, launchesAtom, change),
+      warn: message => $.ui.toast(message),
+    }
     const act: PaneActions = {
-      refresh: () => refreshNow(io),
+      // "Refresh" also clears the message of a launch that failed.
+      refresh: async () => {
+        const now = await $.clock.now()
+        await update($, launchesAtom, launches => withoutFailed(launches, now))
+        await refreshNow(io)
+      },
       select: mapId => load(io, { pick: mapId }),
       toggle: section =>
         update($, unfoldedAtom, unfolded => ({ ...unfolded, [section]: !unfolded[section] })),
-      // Launching a session comes with the launch ticket: the buttons are drawn, not wired.
-      next: () => $.ui.toast('Wayfinder: "Next" is not wired yet.'),
-      start: () => $.ui.toast('Wayfinder: "Start" is not wired yet.'),
+      next: (tracker, map) => launch(launching, tracker, map),
+      start: (tracker, map, ticket) => launch(launching, tracker, map, ticket),
     }
 
     return drawPane($.ui.resolve(e), act, await read($, viewAtom), await read($, unfoldedAtom), {
       pulse: await read($, pulseAtom),
+      launches: await read($, launchesAtom),
       now: await $.clock.now(),
     })
   })

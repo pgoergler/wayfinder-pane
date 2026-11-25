@@ -58,6 +58,24 @@ Automated tests move a simulated clock; the app's own timer and its events are c
       "Next" is a dimmed frame, no "Start" on hover, the caption reads `retrying`. Put `.git`
       back: the banner goes within 5 s.
 
+## Launching
+
+Automated tests check the exact link, the tickets "Start" is offered on, and the delay on a
+simulated clock. What the app does with the link is checked here, on a throwaway map.
+
+- [ ] "Start", revealed by hovering a `ready` ticket, opens the app's dialog confirming the
+      folder, then a new session in the same folder, without a worktree, its prompt filled
+      in with `/wayfinder <map> <ticket>` and not sent.
+- [ ] The row reads `starting…` in place of `HITL` / `AFK` right after the press; once the
+      new session claims the ticket, the row turns `in progress` with the claimant, within
+      5 s on a local map.
+- [ ] "Next" opens a session prefilled with `/wayfinder <map>`; `starting…` shows at its
+      right until a ticket of the map is newly claimed.
+- [ ] Pressed again while `starting…` (dialog refused, prompt never sent), "Start" opens the
+      link again: there is no cancelling.
+- [ ] Left unclaimed for 5 minutes, the row reads `not claimed after 5 min` in red and
+      "Start" is still offered; "Refresh" clears the message.
+
 ## GitHub
 
 The adapter is tested on recorded answers only. On a repository whose

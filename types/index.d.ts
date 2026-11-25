@@ -64,6 +64,8 @@ export type WayfinderPaneView =
 
 export type WayfinderPanePulse = { at: number; periodMs: number | null }
 
+export type WayfinderPaneLaunches = Record<string, { at: number; waiting: string[] }>
+
 declare module 'claude-code' {
   interface PluginState {
     'wayfinder-pane': {
@@ -71,6 +73,8 @@ declare module 'claude-code' {
       view: Shaped<WayfinderPaneView>
       /** The last read and the wait before the timer's next: the loader. */
       pulse: WayfinderPanePulse
+      /** The sessions the pane opened and waits on, by launch key. */
+      launches: WayfinderPaneLaunches
       /** The sections unfolded, by map and section. */
       unfolded: Record<string, boolean>
       /** Whether the person closed the pane in this session. */

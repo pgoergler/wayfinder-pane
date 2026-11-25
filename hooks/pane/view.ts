@@ -1,5 +1,5 @@
 import type { MapSummary, TrackerFailure, WayfinderMap } from '../domain/model'
-import type { WayfinderPanePulse, WayfinderPaneView } from '../../types'
+import type { WayfinderPaneLaunches, WayfinderPanePulse, WayfinderPaneView } from '../../types'
 
 /**
  * A document shown under a map. `path` opens it: relative to the folder of
@@ -45,6 +45,18 @@ export interface Pulse {
   periodMs: number | null
 }
 
+/**
+ * A session the pane opened and waits on: `at` is the press, `waiting` the
+ * tickets, unclaimed then, whose claim would show it started.
+ */
+export interface Launch {
+  at: number
+  waiting: string[]
+}
+
+/** The launches waited on, by `launchKey`. Local to the pane, never written to the tracker. */
+export type Launches = Record<string, Launch>
+
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never
 
 /**
@@ -53,3 +65,4 @@ type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never
  */
 export const VIEW_IS_THE_CONTRACT: Same<PaneView, WayfinderPaneView> = true
 export const PULSE_IS_THE_CONTRACT: Same<Pulse, WayfinderPanePulse> = true
+export const LAUNCHES_ARE_THE_CONTRACT: Same<Launches, WayfinderPaneLaunches> = true
