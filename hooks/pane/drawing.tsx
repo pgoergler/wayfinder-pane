@@ -45,6 +45,9 @@ export const sectionKey = (map: WayfinderMap, section: Section): string =>
   `${map.ref.id}:${section}`
 
 const HOVER_GREY = 'rgba(128, 128, 128, 0.2)'
+/** How much sooner than the title the hint of a row narrows, and to what width at least. */
+const HINT_SHRINK = 100
+const HINT_FLOOR = 12
 const SECTION_TITLES: Record<Section, string> = {
   notYetSpecified: 'Not yet specified',
   outOfScope: 'Out of scope',
@@ -232,9 +235,15 @@ const drawTickets = ({ Box, Text, Button, Svg, Markdown }: Desktop, act: PaneAct
       {byNumber.map(ticket => {
         const state = ticketState(ticket, map)
         const pastille = state?.kind ?? 'error'
+        const explained = rowHint(ticket, state)
         const hint = (
-          <Text dimColor={state !== null} color={state === null ? 'error' : undefined} size="caption">
-            {rowHint(ticket, state)}
+          <Text
+            dimColor={state !== null}
+            color={state === null ? 'error' : undefined}
+            size="caption"
+            wrap="truncate-end"
+          >
+            {explained}
           </Text>
         )
 
@@ -272,7 +281,16 @@ const drawTickets = ({ Box, Text, Button, Svg, Markdown }: Desktop, act: PaneAct
                 </Box>
               </Box>
             ) : (
-              <Box flexShrink={0}>{hint}</Box>
+              // A long hint (a claimant's name, many blockers) gives way to the
+              // title: it is cut before the title wraps, down to a floor.
+              <Box
+                flexShrink={HINT_SHRINK}
+                minWidth={explained === '' ? 0 : HINT_FLOOR}
+                flexDirection="row"
+                justifyContent="flex-end"
+              >
+                {hint}
+              </Box>
             )}
           </Box>
         )

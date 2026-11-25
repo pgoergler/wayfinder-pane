@@ -153,6 +153,23 @@ describe('the tickets of a map', () => {
     await ui.unmount()
   })
 
+  test('a long hint is cut before the title wraps', async ($, on) => {
+    repository(on, CONTRACT_TREE)
+    await startSession($)
+    const ui = await $.ui.mount(PANE)
+
+    const claimant = await ui.find({ type: 'Text', text: 'pgoergler' })
+    expect(claimant?.props.wrap).toBe('truncate-end')
+
+    const row = (await ui.findAll({ type: 'Box' })).find(
+      box => box.key === `row-${CONTRACT_ISSUES}/03-grilling-b.md`,
+    )
+    const [, , title, hint] = row?.children as { props: Record<string, unknown> }[]
+    expect(Number(hint?.props.flexShrink)).toBeGreaterThan(Number(title?.props.flexShrink))
+    expect(Number(hint?.props.minWidth)).toBeGreaterThan(0)
+    await ui.unmount()
+  })
+
   test('"Start" is drawn on the ready tickets alone, "Next" once', async ($, on) => {
     repository(on, READY_TREE)
     await startSession($)
