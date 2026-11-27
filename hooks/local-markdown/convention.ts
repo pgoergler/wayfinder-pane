@@ -33,7 +33,7 @@ values. Everything not named here is free and never an error.
 ### The map
 
 - A map is a file ${code(MAP_FILE)} (${code(MAP_FILE.toUpperCase().replace('.MD', '.md'))} is the same name) that carries the line ${code(`Label: ${MAP_LABEL}`)} above its first ${code('##')} section. A ${code(MAP_FILE)} without that line is not a map.
-- Maps are looked for in the whole folder of the session. Never walked: ${codes(NEVER_WALKED)}. In a git repository, what git excludes is left out as well.
+- Maps are looked for in the whole folder of the session. Never walked: ${codes(NEVER_WALKED)}. A map in a folder git ignores is a map like any other.
 - ${RULES.mapTitle} Two maps with the same title are told apart by their folder.
 - ${RULES.mapNotYetSpecified} It holds the fog; leave it empty when there is none.
 - ${RULES.mapOutOfScope}

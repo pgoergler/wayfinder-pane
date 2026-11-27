@@ -129,7 +129,7 @@ describe('finding the maps outside a git repository', () => {
 })
 
 describe('finding the maps in a git repository', () => {
-  test('git is asked for the map files it does not exclude, from the root', async () => {
+  test('git is asked for every map file, those it ignores too, from the root', async () => {
     const git = gitListing('a/map.md')
 
     await summaries({ 'a/map.md': MAP }, git)
@@ -142,7 +142,6 @@ describe('finding the maps in a git repository', () => {
           '-z',
           '--cached',
           '--others',
-          '--exclude-standard',
           '--',
           ':(icase,glob)**/map.md',
         ],
@@ -151,10 +150,13 @@ describe('finding the maps in a git repository', () => {
     ])
   })
 
-  test('a map that git excludes is not a map of the folder', async () => {
-    const tree = { 'a/map.md': MAP, 'ignored/map.md': MAP }
+  test('a map in a folder git ignores is a map of the folder', async () => {
+    const tree = { 'a/map.md': MAP, '.scratch/b/MAP.md': MAP }
 
-    expect(await locations(tree, gitListing('a/map.md'))).toEqual(['a'])
+    expect(await locations(tree, gitListing('.scratch/b/MAP.md', 'a/map.md'))).toEqual([
+      '.scratch/b',
+      'a',
+    ])
   })
 
   test('the folders never walked are left out of what git lists', async () => {

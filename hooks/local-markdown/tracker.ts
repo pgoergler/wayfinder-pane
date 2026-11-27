@@ -57,7 +57,7 @@ export type RunProcess = (
 
 export interface LocalMarkdownDependencies {
   fs: LocalFiles
-  /** Runs `git`, to learn what a repository excludes. */
+  /** Runs `git`, which lists the map files of a repository without a walk. */
   run: RunProcess
   /**
    * The folder of the session, absolute. Every path the tracker renders (`id`,
@@ -72,7 +72,6 @@ const GIT_MAP_FILES: readonly string[] = [
   '-z',
   '--cached',
   '--others',
-  '--exclude-standard',
   '--',
   `:(icase,glob)**/${MAP_FILE}`,
 ]
@@ -138,8 +137,10 @@ export const createLocalMarkdownTracker = ({
   }
 
   /**
-   * In a git repository, the map files git does not exclude; `null` outside
-   * one, or without git: the list of folders never walked then applies alone.
+   * In a git repository, every map file, tracked or not, those git ignores
+   * too (a tracker folder is often ignored); `null` outside one, or without
+   * git: the folder is then walked. Either way the folders never walked are
+   * left out, and they alone.
    */
   const mapFilesOfGit = async (): Promise<string[] | TrackerFailure | null> => {
     let result: Awaited<ReturnType<RunProcess>>

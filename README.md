@@ -25,8 +25,8 @@ It never writes to the tracker.
 - **The `claude` CLI**, for `npm run check` (`claude plugin validate`, `claude plugin test`).
 - **Node.js and npm**, for TypeScript only (5.4 or newer, installed by `npm install`). The
   mod has no build step and no runtime dependency.
-- **`git`**, to clone, and because the local markdown adapter asks `git ls-files` which map
-  files a repository excludes.
+- **`git`**, to clone, and because the local markdown adapter asks `git ls-files` for the map
+  files of a repository, those git ignores included.
 - **`gh`, signed in** (`gh auth login`), for repositories that keep their maps on GitHub,
   and to clone this private repository over HTTPS.
 - **A `/wayfinder` command** in the sessions of the repository you look at: "Next" and
@@ -114,7 +114,7 @@ Case does not matter, and the `Issue tracker:` prefix is optional.
   session, that carries the line `Label: wayfinder:map` above its first `##` section. It has
   an H1 title, a `## Not yet specified` section and an `## Out of scope` section.
 - Never walked: `.git`, `node_modules`, `vendor`, `target`, `.venv`, `__pycache__`,
-  `.claude/worktrees`, and in a git repository whatever git excludes.
+  `.claude/worktrees`. A map in a folder git ignores is read like any other.
 - Its tickets are the files `NN-<slug>.md` of the `issues/` folder beside it:
 
   ```markdown
@@ -189,7 +189,7 @@ withheld until a read succeeds.
   session. Hot reload was seen to miss a session that was already open.
 - **`No map`.** The folder of the session holds no map the adapter recognizes. Local: the
   file must be named `map.md` and carry `Label: wayfinder:map` above its first `##`, outside
-  the folders never walked and outside what git excludes. GitHub: an issue must carry the
+  the folders never walked. GitHub: an issue must carry the
   `wayfinder:map` label. A new local map joins the selector within 60 s.
 - **`Unknown tracker: <name>`.** The title of `docs/agents/issue-tracker.md` is neither
   `Local Markdown` nor `GitHub`. Fix the title; the pane reads it again by itself.

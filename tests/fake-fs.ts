@@ -153,7 +153,7 @@ const exited = (exitCode: number, stdout: string, stderr: string) => async () =>
   stderr,
 })
 
-/** `git ls-files -z` in a repository: the map files git does not exclude. */
+/** `git ls-files -z` in a repository: the map files, tracked or not, ignored or not. */
 export const gitListing = (...paths: string[]): FakeGit =>
   git(exited(0, paths.map(path => `${path}\0`).join(''), ''))
 
