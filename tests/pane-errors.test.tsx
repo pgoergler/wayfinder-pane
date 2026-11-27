@@ -154,7 +154,7 @@ describe('a tracker that fails before any map was read', () => {
     expect((await ui.find({ type: 'Text', text: 'gh auth login' }))?.props.mono).toBe(true)
     expect(await ui.find({ type: 'Text', text: 'Checked again every 30 s.' })).toBeDefined()
     expect(String((await ring(ui))?.props.source)).toContain('dur="30s"')
-    expect(await buttons(ui)).toEqual(['copy', 'refresh'])
+    expect(await buttons(ui)).toEqual(['copy', 'refresh', 'close'])
 
     await ui.press({ key: 'copy' })
     expect(copied).toEqual(['gh auth login'])
@@ -200,7 +200,7 @@ describe('a tracker that fails before any map was read', () => {
       await ui.find({ type: 'Text', text: 'GitHub refuses further reads for now. Nothing to do but wait.' }),
     ).toBeDefined()
     expect(await ui.find({ type: 'Text', text: 'Reading resumes at 14:12, in 10 min.' })).toBeDefined()
-    expect(await buttons(ui)).toEqual([])
+    expect(await buttons(ui)).toEqual(['close'])
     expect(await ring(ui)).toBeUndefined()
     await ui.unmount()
   })
@@ -215,7 +215,7 @@ describe('a tracker that fails before any map was read', () => {
     expect(await markdowns(ui)).toEqual(['```\nfatal: detected dubious ownership\n```'])
     expect(await ui.find({ type: 'Text', text: 'Trying again every 5 s.' })).toBeDefined()
     expect(String((await ring(ui))?.props.source)).toContain('dur="5s"')
-    expect(await buttons(ui)).toEqual(['refresh'])
+    expect(await buttons(ui)).toEqual(['refresh', 'close'])
     await ui.unmount()
   })
 
@@ -234,7 +234,7 @@ describe('a tracker that fails before any map was read', () => {
     expect(await markdowns(ui)).toEqual(['[docs/agents/issue-tracker.md](docs/agents/issue-tracker.md)'])
     expect(await ui.find({ type: 'Text', text: 'Read again when the document changes.' })).toBeDefined()
     expect(await ring(ui)).toBeUndefined()
-    expect(await buttons(ui)).toEqual(['refresh'])
+    expect(await buttons(ui)).toEqual(['refresh', 'close'])
     await ui.unmount()
   })
 })

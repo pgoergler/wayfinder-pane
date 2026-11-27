@@ -52,6 +52,8 @@ export interface PaneActions {
   fix(map: WayfinderMap): unknown
   /** Copies a command the pane proposes. */
   copy(command: string): unknown
+  /** Closes the pane: the cross of the desktop app's tab does not. */
+  close(): unknown
 }
 
 export type Section = keyof typeof SECTION_COLORS
@@ -160,6 +162,13 @@ const refreshParts = (
   }
 }
 
+/** "Close": the cross of the desktop app's tab closes no mod pane (app 6.28899.6). */
+const drawClose = ({ Button }: Desktop, act: PaneActions) => (
+  <Button key="close" role="dismiss" onPress={() => act.close()}>
+    Close
+  </Button>
+)
+
 const drawRefresh = (
   ui: Desktop,
   act: PaneActions,
@@ -174,6 +183,7 @@ const drawRefresh = (
   return (
     <Box flexDirection="row" alignItems="center" gap={1}>
       {button}
+      {drawClose(ui, act)}
       {rhythm}
     </Box>
   )
@@ -352,6 +362,7 @@ const drawHeader = (ui: Desktop, act: PaneActions, view: MapView, reads: Reads) 
         )}
         {refresh.button}
         {drawFix(ui, act, view, reads)}
+        {drawClose(ui, act)}
         {refresh.rhythm}
       </Box>
       {stale !== null && (

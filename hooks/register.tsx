@@ -243,6 +243,12 @@ export const register: Register = on => {
       start: (tracker, map, ticket) => launch(launching, tracker, map, ticket),
       fix: map => fix(launching, map),
       copy: command => copyCommand(clipboard, command),
+      // A close of the plugin's own reaches no `ui.close` hook of its own: it
+      // keeps the pane closed itself, as a close by the person does.
+      close: async () => {
+        await update($, isClosedAtom, () => true)
+        await $.ui.close({ id: PANE })
+      },
     }
 
     return drawPane($.ui.resolve(e), act, await read($, viewAtom), await read($, unfoldedAtom), {

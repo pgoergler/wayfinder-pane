@@ -267,7 +267,7 @@ describe('a read that fails once a map was read', () => {
     )
     expect(await ui.find({ type: 'Text', text: 'retrying' })).toBeDefined()
     expect((await ui.findAll({ type: 'Markdown' })).length).toBe(4)
-    expect((await buttons(ui)).filter(key => !key?.startsWith('toggle-'))).toEqual(['refresh'])
+    expect((await buttons(ui)).filter(key => !key?.startsWith('toggle-'))).toEqual(['refresh', 'close'])
     await ui.unmount()
   })
 

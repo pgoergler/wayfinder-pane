@@ -23,6 +23,8 @@ export interface Repository {
   fs: FakeFs
   /** Every `$.ui.open` so far. */
   opened: unknown[]
+  /** Every `$.ui.close` so far. */
+  closed: unknown[]
   /** Every toast so far. */
   toasts: string[]
   /** The plugin's store, as it stands. */
@@ -79,6 +81,7 @@ export const repository = (
 ): Repository => {
   const fs = fakeFs(tree)
   const opened: unknown[] = []
+  const closed: unknown[] = []
   const toasts: string[] = []
   const logs: string[] = []
   const links: string[] = []
@@ -100,6 +103,12 @@ export const repository = (
     return {
       value: surface.isAttached ? { isPlaced: true } : { isPlaced: false, reason: 'no-surface' },
     }
+  })
+  on('ui.close', (_, e) => {
+    closed.push({ id: e.id, origin: e.origin })
+    isOpen = false
+
+    return { value: undefined }
   })
   on('ui.panes', () => ({
     value: isOpen
@@ -152,7 +161,7 @@ export const repository = (
     return { value: undefined }
   })
 
-  return { fs, opened, toasts, store, clock, surface, logs, links, copied, copyEnvs }
+  return { fs, opened, closed, toasts, store, clock, surface, logs, links, copied, copyEnvs }
 }
 
 export const startSession = ($: Engine) =>
