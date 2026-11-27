@@ -306,6 +306,23 @@ const drawHeader = (ui: Desktop, act: PaneActions, view: MapView, reads: Reads) 
 
   return (
     <Box flexDirection="column" gap={1} paddingX={1}>
+      <Box flexDirection="row" alignItems="center" gap={1}>
+        {stale === null ? (
+          <Box flexDirection="row" alignItems="center" gap={1}>
+            <Button key="next" onPress={() => act.next(view.tracker, map)}>
+              Next
+            </Button>
+            {drawLaunch(ui, launchStatus(reads.launches[launchKey(map)], map, reads.now))}
+          </Box>
+        ) : (
+          // A stale map launches nothing: what it calls ready may not be.
+          drawIdle(ui, 'Next')
+        )}
+        {refresh.button}
+        {drawFix(ui, act, view, reads)}
+        {drawClose(ui, act)}
+        {refresh.rhythm}
+      </Box>
       <Box flexDirection="row" alignItems="center" justifyContent="space-between" gap={1}>
         <Box flexGrow={1} flexShrink={1} minWidth={0}>
           <Select
@@ -347,23 +364,6 @@ const drawHeader = (ui: Desktop, act: PaneActions, view: MapView, reads: Reads) 
           {String(done)}
           <Text dimColor> / {String(map.tickets.length)}</Text>
         </Text>
-      </Box>
-      <Box flexDirection="row" alignItems="center" gap={1}>
-        {stale === null ? (
-          <Box flexDirection="row" alignItems="center" gap={1}>
-            <Button key="next" onPress={() => act.next(view.tracker, map)}>
-              Next
-            </Button>
-            {drawLaunch(ui, launchStatus(reads.launches[launchKey(map)], map, reads.now))}
-          </Box>
-        ) : (
-          // A stale map launches nothing: what it calls ready may not be.
-          drawIdle(ui, 'Next')
-        )}
-        {refresh.button}
-        {drawFix(ui, act, view, reads)}
-        {drawClose(ui, act)}
-        {refresh.rhythm}
       </Box>
       {stale !== null && (
         <Box key="stale" flexDirection="column" borderStyle="round" borderColor="error" paddingX={1}>
